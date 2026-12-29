@@ -85,6 +85,19 @@ def check_touchdown(scene):
     print("Touchdown clearance", round(bottom - floor, 4), "m")
 
 
+def check_cinema(scene):
+    from cinema import prepare
+
+    cuts = prepare(scene)
+    assert {143, 144, 191, 192, 263, 264} <= cuts
+    assert (
+        scene.camera.data.clip_end >= scene.objects["Suspended dust"].dimensions.length
+    )
+    for frame, visible in [(143, False), (144, True), (191, True), (192, False)]:
+        scene.frame_set(frame, subframe=0.5)
+        assert (scene.objects["Canopy"].scale.x > 0.99) == visible
+
+
 def inspect_sequence():
     import bpy
 
@@ -117,6 +130,7 @@ def inspect_sequence():
     scene.frame_set(0)
     print("Crosswind", len(scene.objects), "nodes", scene.frame_end + 1, "frames")
     bpy.ops.wm.save_as_mainfile(filepath=str(Path("dist/crosswind.blend").resolve()))
+    check_cinema(scene)
 
 
 def inspect_aircraft():

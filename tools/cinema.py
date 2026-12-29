@@ -2,6 +2,7 @@
 
 import argparse
 import subprocess
+from math import ceil
 from pathlib import Path
 
 import bpy
@@ -82,6 +83,10 @@ def atmosphere(scene):
     haze.name = "Suspended dust"
     haze.scale = (175, 430, 30)
     haze.display_type = "WIRE"
+    # A clipped volume boundary leaves black rectangles against the sky.
+    scene.camera.data.clip_end = max(
+        scene.camera.data.clip_end, ceil(haze.scale.length * 2)
+    )
 
     medium = bpy.data.materials.new("Valley air")
     tree = medium.node_tree
@@ -95,18 +100,28 @@ def atmosphere(scene):
     haze.data.materials.append(medium)
 
 
+def curves_for(obj):
+    animation = obj.animation_data
+    strip = animation.action.layers[0].strips[0]
+    return strip.channelbag(animation.action_slot).fcurves
+
+
 def shutter(scene):
     scene.render.use_motion_blur = True
     scene.render.motion_blur_shutter = 0.42
     camera = scene.camera
-    animation = camera.animation_data
-    strip = animation.action.layers[0].strips[0]
-    curves = strip.channelbag(animation.action_slot).fcurves
+    for curve in curves_for(scene.objects["Canopy"]):
+        for point in curve.keyframe_points:
+            point.interpolation = "CONSTANT"
+
+    curves = curves_for(camera)
+    cuts = set()
     previous = None
     for frame in range(scene.frame_start, scene.frame_end + 1):
         scene.frame_set(frame)
         location = camera.matrix_world.translation.copy()
         if previous is not None and (location - previous).length > 6:
+            cuts.update((frame - 1, frame))
             for curve in curves:
                 curve.keyframe_points[frame - 1].interpolation = "CONSTANT"
             for offset in (-2, -1, 0, 1):
@@ -115,6 +130,7 @@ def shutter(scene):
                     "motion_blur_shutter", frame=frame + offset
                 )
         previous = location
+    return cuts
 
 
 def prepare(scene):
@@ -133,8 +149,9 @@ def prepare(scene):
     for material in bpy.data.materials:
         surface(material)
     atmosphere(scene)
-    shutter(scene)
+    cuts = shutter(scene)
     scene.frame_set(0)
+    return cuts
 
 
 def encode(scene, frames, output):
@@ -177,7 +194,7 @@ def render():
     options = parser.parse_args()
     bpy.ops.wm.open_mainfile(filepath=str(Path("dist/crosswind.blend").resolve()))
     scene = bpy.context.scene
-    prepare(scene)
+    cuts = prepare(scene)
     bpy.ops.wm.save_as_mainfile(filepath=str(Path("dist/cinema.blend").resolve()))
 
     scene.render.resolution_percentage = options.percent
@@ -192,6 +209,7 @@ def render():
 
     for frame in frames:
         scene.frame_set(frame)
+        scene.render.use_motion_blur = frame not in cuts
         scene.render.filepath = str(Path(f"dist/cinema-{frame:03}.png").resolve())
         bpy.ops.render.render(write_still=True)
     if options.impact:
