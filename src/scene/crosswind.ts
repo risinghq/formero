@@ -1,4 +1,4 @@
-import { plumeTexture } from "./desert";
+import { lakeFloor, plumeTexture } from "./desert";
 import * as T from "three";
 import { carrier, cockpit } from "../models/carrier";
 import { joint, part } from "../models/parts";
@@ -79,9 +79,10 @@ function burst(root: T.Group, index: number, point: T.Vector3, time: number) {
   const clouds = Array.from({ length: 32 }, (_, i) => {
     const node = part(
       group,
-      i % 3 ? new T.IcosahedronGeometry(1, 1) : new T.PlaneGeometry(7, 7),
+      i % 3 ? new T.IcosahedronGeometry(0.32, 0) : new T.PlaneGeometry(7, 7),
       i % 3 ? glow : smoke,
     );
+    if (i % 3) node.geometry.scale(0.17, 1.05, 0.17).rotateZ(i * 2.4);
     node.name = "Ejecta" + index + "_" + i;
     return node;
   });
@@ -104,6 +105,38 @@ function burst(root: T.Group, index: number, point: T.Vector3, time: number) {
         radius * Math.sin(i * 2.4) + (flame ? -4 * age * age : age * 6),
         (-radius * (i % 4)) / 4,
       );
+    });
+  };
+}
+
+function impactDust(root: T.Group) {
+  const material = new T.MeshStandardMaterial({
+    color: 0xcba47c,
+    map: plumeTexture(),
+    opacity: 0.68,
+    transparent: true,
+    depthWrite: false,
+  });
+  const sheet = new T.PlaneGeometry(1, 1);
+  const dust = Array.from({ length: 40 }, (_, i) => {
+    const node = part(root, sheet, material);
+    node.name = "Dust" + i;
+    return node;
+  });
+  return (t: number, camera: T.Camera) => {
+    dust.forEach((node, i) => {
+      const progress = i / (dust.length - 1);
+      const age = Math.max(0, t - 14.4 - progress * 1.42);
+      const drift = Math.sqrt(age) * (5 + Math.sin(i) * 3);
+      const scale = Math.min(1, age * 3);
+      node.position.set(
+        31 - progress * 61 + drift * 0.45,
+        lakeFloor + age * 1.6,
+        (i % 2 ? 1 : -1) * (6 + drift),
+      );
+      node.scale.setScalar(0.00001 + scale * (14 + drift));
+      node.quaternion.copy(camera.quaternion);
+      node.rotateZ(i + age * 0.25);
     });
   };
 }
@@ -142,7 +175,7 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
       eye.set(14, 5, 14);
       break;
     case 7:
-      eye.set(42 - (t - 12) * 6, 28, -64);
+      eye.set(38 - (t - 12) * 6, 14 - (t - 12) * 2.6, -69);
       target.copy(ship.position);
       break;
     default:
@@ -156,6 +189,26 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
   return shot;
 }
 
+function descent(ship: T.Group, guns: T.Group[]) {
+  const bounds = new T.Box3();
+  return (time: number) => {
+    const elapsed = Math.max(0, time - 12);
+    const roll = T.MathUtils.smoothstep(elapsed, 0, 2.4);
+    const settle = T.MathUtils.smoothstep(elapsed, 2.55, 3.9);
+    ship.rotation.z = -0.39 * roll * (1 - settle);
+    ship.position.y = 21 - 2.6 * elapsed ** 2;
+    for (const gun of guns) {
+      gun.lookAt(route(Math.min(time, 10) + 1.2));
+    }
+
+    // Leave a centimetre for interpolation between baked orientations.
+    if (elapsed > 0) {
+      const bottom = bounds.setFromObject(ship, true).min.y;
+      ship.position.y += Math.max(0, lakeFloor + 0.01 - bottom);
+    }
+  };
+}
+
 export function crosswind(fighter: T.Group) {
   const root = new T.Group();
   root.name = "Crosswind";
@@ -165,12 +218,14 @@ export function crosswind(fighter: T.Group) {
   root.add(camera);
   const hud = cockpit(camera);
   const { ship, guns } = carrier(root);
+  const drop = descent(ship, guns);
   const effects = [
+    impactDust(root),
     burst(root, 0, new V(-15, 19, -9), 10.8),
     burst(root, 1, new V(15, 19, -9), 11.1),
     burst(root, 2, new V(0, 19, -7), 13),
-    burst(root, 3, new V(20, 8, -7), 14.3),
-    burst(root, 4, new V(-22, 9, -7), 15),
+    burst(root, 3, new V(20, -1, -7), 14.3),
+    burst(root, 4, new V(-22, 7, -7), 15),
   ];
   for (let i = 0; i < 4; i++) {
     const t = 5.2 + i * 0.94;
@@ -206,14 +261,11 @@ export function crosswind(fighter: T.Group) {
       0.45 * Math.sin(1.6 * t) +
         Math.PI * 2 * T.MathUtils.smoothstep(t, 8, 9.5),
     );
-    const fall = T.MathUtils.smoothstep(t, 12, 17);
-    ship.position.y = 21 - 26 * fall;
-    ship.rotation.z = -0.46 * fall;
-    for (const gun of guns) gun.lookAt(route(t + 1.2));
+    drop(t);
     const shot = direct(camera, t, fighter, ship);
     for (const effect of effects) effect(t, camera);
     hud.scale.setScalar(shot === 3 ? 1 : 0.00001);
     return shots[shot];
   }
-  return { root, camera, fighter, sample };
+  return { root, camera, fighter, ship, sample };
 }

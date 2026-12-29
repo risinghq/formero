@@ -68,6 +68,23 @@ def export_sequence(page):
     pending.value.save_as("dist/crosswind.glb")
 
 
+def check_touchdown(scene):
+    carrier = scene.objects["Citadel"]
+    floor = scene.objects["Basin0"].matrix_world.translation.z
+    hull = [obj for obj in carrier.children_recursive if obj.type == "MESH"]
+    for frame in (340, 350, 360, 370, 380, 390, 408, 431):
+        scene.frame_set(frame)
+        bottom = min(
+            (part.matrix_world @ vertex.co).z
+            for part in hull
+            for vertex in part.data.vertices
+        )
+        assert bottom >= floor, (frame, bottom, floor)
+        if frame >= 350:
+            assert bottom - floor < 0.02, (frame, bottom, floor)
+    print("Touchdown clearance", round(bottom - floor, 4), "m")
+
+
 def inspect_sequence():
     import bpy
 
@@ -91,8 +108,7 @@ def inspect_sequence():
     scene.frame_set(240)
     assert objects["Bolt4"].scale.x > 0.99
     assert objects["Canopy"].scale.x < 0.01
-    scene.frame_set(408)
-    assert objects["Citadel"].matrix_world.translation.z < 0
+    check_touchdown(scene)
 
     bpy.ops.object.light_add(type="SUN", rotation=(0.7, -0.4, 0.5))
     bpy.context.object.data.energy = 3.6

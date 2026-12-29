@@ -1,6 +1,6 @@
 import { crosswind, duration } from "../scene/crosswind";
 import { bake } from "../scene/timeline";
-import { desert, track, sand, tileOffsets } from "../scene/desert";
+import { desert, lakeFloor, track, sand, tileOffsets } from "../scene/desert";
 import * as T from "three";
 import { kestrel } from "../models/kestrel";
 import { binary } from "../models/parts";
@@ -42,7 +42,7 @@ export function workshop(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const ground = desert(scene);
-  const sky = new T.Color("#f7cea1");
+  const sky = new T.Color("#dbc1ab");
 
   let model = aircraft();
   let film: ReturnType<typeof crosswind>;
@@ -68,7 +68,11 @@ export function workshop(
     scene.background = flying ? sky : null;
     if (movie.checked) {
       element("shot").textContent = film.sample(seconds);
-      ground(0, true, film.fighter.position);
+      ground(
+        0,
+        true,
+        seconds >= 12.5 ? film.ship.position : film.fighter.position,
+      );
       film.camera.aspect = camera.aspect;
       film.camera.updateProjectionMatrix();
       renderer.render(scene, film.camera);
@@ -190,7 +194,8 @@ export function workshop(
         const tile = sand();
         for (const offset of tileOffsets) {
           const ground = tile.clone();
-          ground.position.set(0, -8, offset);
+          ground.name = "Basin" + offset;
+          ground.position.set(0, lakeFloor, offset);
           sequence.root.add(ground);
         }
 

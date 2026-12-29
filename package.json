@@ -11,6 +11,7 @@
     "lint": "oxlint src tools tests && oxfmt --check . && uv run --locked ruff check tools && uv run --locked ruff format --check tools",
     "format": "oxfmt . && uv run --locked ruff format tools",
     "smoke": "bun run build && uv run --locked python tools/smoke.py",
+    "cinema": "uv run --locked python tools/cinema.py",
     "film": "bun run build && uv run --locked python tools/film.py"
   },
   "dependencies": {

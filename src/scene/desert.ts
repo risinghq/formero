@@ -1,5 +1,6 @@
 import * as T from "three";
 
+export const lakeFloor = -8;
 const period = 240;
 const tau = 2 * Math.PI;
 
@@ -14,7 +15,11 @@ function elevation(x: number, z: number) {
   const bank = Math.max(0, Math.abs(x) - 17);
   const wall =
     Math.min(14, bank * 0.66) * (1 + 0.36 * Math.sin(3 * v + x * 0.08));
-  return dunes + wall + 0.4 * Math.sin(0.59 * x + 11 * v);
+  const shore = Math.max(Math.abs(x) - 42, Math.abs(z) - 18);
+  return (
+    (dunes + wall + 0.4 * Math.sin(0.59 * x + 11 * v)) *
+    T.MathUtils.smoothstep(shore, 0, 18)
+  );
 }
 
 export function sand() {
@@ -28,8 +33,8 @@ export function sand() {
       z = position.getZ(i);
     const y = elevation(x, z);
     position.setY(i, y);
-    const tone = new T.Color("#b96a39").lerp(
-      new T.Color("#f6c48c"),
+    const tone = new T.Color("#764934").lerp(
+      new T.Color("#c99a70"),
       0.38 + 0.24 * Math.sin(y * 1.4 + x * 0.21),
     );
     colors.push(...tone.toArray());
@@ -38,25 +43,38 @@ export function sand() {
   geometry.computeVertexNormals();
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
+    flatShading: false,
     roughness: 1,
   });
+  material.name = "Sandstone";
   const terrain = new T.Mesh(geometry, material);
   terrain.receiveShadow = true;
   return terrain;
 }
 
 function outcrops() {
-  const rock = new T.DodecahedronGeometry(1, 0);
+  const rock = new T.IcosahedronGeometry(1, 3);
+  const points = rock.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i),
+      y = points.getY(i),
+      z = points.getZ(i);
+    const strata =
+      1 + 0.08 * Math.sin(21 * y + x) + 0.035 * Math.sin(42 * y + z);
+    const block = (n: number) => Math.sign(n) * Math.pow(Math.abs(n), 0.6);
+    points.setXYZ(i, block(x) * strata, block(y), block(z) * strata);
+  }
+  rock.computeVertexNormals();
   const material = new T.MeshStandardMaterial({
-    color: "#874126",
+    color: "#694032",
     flatShading: true,
   });
-  const field = new T.InstancedMesh(rock, material, 460);
+  const field = new T.InstancedMesh(rock, material, 240);
   const pose = new T.Object3D();
   for (let i = 0; i < field.count; i++) {
     const x = (i % 2 ? 1 : -1) * (12 + Math.abs(Math.sin(i * 78.2)) * 45);
-    const z = ((i * 71.34) % period) - period / 2;
+    let z = ((i * 71.34) % period) - period / 2;
+    if (Math.abs(z) < 34) z += z < 0 ? -34 : 34;
     const size =
       (Math.abs(x) - 10) * (0.08 + 0.17 * Math.abs(Math.sin(i * 22)));
     pose.position.set(x, elevation(x, z) - 0.6, z);
@@ -65,6 +83,7 @@ function outcrops() {
     pose.updateMatrix();
     field.setMatrixAt(i, pose.matrix);
   }
+  field.receiveShadow = true;
   field.castShadow = true;
   field.receiveShadow = true;
   return field;
@@ -76,7 +95,11 @@ export function plumeTexture() {
   for (let i = 0; i < pixels.length; i += 4) {
     const x = ((i / 4) % size) - 32,
       y = Math.floor(i / 4 / size) - 32;
-    const density = Math.exp(-(x * x + y * y) / 108);
+    const eddy =
+      Math.sin(x * 0.63 + y * 0.21) +
+      Math.cos(y * 0.49 - x * 0.27) +
+      0.45 * Math.sin(x * 1.6 + y);
+    const density = Math.exp(-(x * x + y * y) / 150) * (0.63 + 0.14 * eddy);
     pixels.set([255, 255, 255, Math.round(255 * density)], i);
   }
   const puff = new T.DataTexture(pixels, size, size);
@@ -146,14 +169,25 @@ export function desert(scene: T.Scene) {
     new T.HemisphereLight("#c4ddff", "#cb7c47", 0.64),
   );
   scene.add(world, lighting);
-  const haze = new T.FogExp2("#f7cea1", 0.019);
+  const haze = new T.FogExp2("#dbc1ab", 0.019);
   function move(seconds: number, visible: boolean, follow?: T.Vector3) {
     sun.target.position.copy(follow ?? new T.Vector3());
-    sun.position.set(18, 22, -14).add(sun.target.position);
+    const wide = follow && Math.abs(follow.z) < 1;
+    const radius = wide ? 54 : 20;
+    const lens = sun.shadow.camera;
+    Object.assign(lens, {
+      left: -radius,
+      right: radius,
+      top: radius,
+      bottom: -radius,
+      far: 210,
+    });
+    lens.updateProjectionMatrix();
+    sun.position.set(65, 49, 60).add(sun.target.position);
     haze.density = follow ? 0.009 : 0.019;
     world.visible = visible;
     lighting.visible = visible;
-    world.position.set(0, -8, (-period * seconds) / 8);
+    world.position.set(0, lakeFloor, (-period * seconds) / 8);
     scene.fog = visible ? haze : null;
     scene.environmentIntensity = visible ? 0.3 : 1;
   }

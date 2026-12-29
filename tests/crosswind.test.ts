@@ -50,3 +50,24 @@ test("baked camera, canopy and flight follow live poses either side of cuts", ()
     }
   }
 });
+
+test("carrier stays above the dry lake and settles on it in both players", () => {
+  const film = setup();
+  const baked = film.root.clone();
+  const mixer = new T.AnimationMixer(baked);
+  mixer.clipAction(bake(film.root, duration, film.sample)).play();
+  const bounds = new T.Box3();
+  for (let frame = 12 * fps; frame < duration * fps; frame += 0.5) {
+    const time = frame / fps;
+    film.sample(time);
+    mixer.setTime(time);
+    for (const root of [film.root, baked]) {
+      const ship = root.getObjectByName("Citadel")!;
+      const box = bounds.setFromObject(ship, true);
+      expect(box.min.y).toBeGreaterThanOrEqual(-8);
+      expect(Math.max(-box.min.x, box.max.x)).toBeLessThan(40);
+      expect(Math.max(-box.min.z, box.max.z)).toBeLessThan(16);
+      if (time >= 16) expect(box.min.y).toBeLessThan(-7.98);
+    }
+  }
+}, 30000);
