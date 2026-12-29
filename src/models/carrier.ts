@@ -59,6 +59,25 @@ function deck(ship: T.Group, x: number) {
   }
 }
 
+export function breakawayPanel(root: T.Group, index: number) {
+  const panel = joint(root, "Shield" + index, [0, 0, 0]);
+  const shell = box(panel, armor, [0, 0, 0], [2.55, 1.28, 0.21], 0.09);
+  clad(shell);
+  for (const side of [-1, 1]) {
+    box(panel, steel, [side * 0.99, 0, -0.14], [0.16, 1.2, 0.11]);
+    box(panel, steel, [0, side * 0.46, -0.12], [1.78, 0.08, 0.09]);
+  }
+  for (let i = -2; i <= 2; i++) {
+    box(panel, steel, [i * 0.31, 0, -0.12], [0.15, 0.49, 0.1]).rotation.z =
+      -0.35;
+  }
+  panel.traverse((node) => {
+    node.castShadow = true;
+    node.receiveShadow = true;
+  });
+  return panel;
+}
+
 export function carrier(root: T.Group) {
   const ship = joint(root, "Citadel", [0, 21, 0]);
   const spine = part(
@@ -116,7 +135,25 @@ export function cockpit(camera: T.Camera) {
       );
   }
   box(frame, steel, [0, -0.35, -1], [1.6, 0.23, 0.25]);
-  box(frame, glass, [0, -0.224, -1], [0.4, 0.005, 0.14]);
+  for (const side of [-1, 1]) {
+    const bank = joint(frame, "Instruments" + side, [
+      side * 0.28,
+      -0.246,
+      -0.88,
+    ]);
+    bank.rotation.z = side * 0.14;
+    box(bank, steel, [0, 0, 0], [0.26, 0.15, 0.12], 0.015);
+    box(bank, glass, [0, 0.018, 0.061], [0.19, 0.037, 0.003], 0.001);
+    for (let i = -3; i <= 3; i++) {
+      box(
+        bank,
+        i === 2 ? amber : steel,
+        [i * 0.029, -0.026, 0.064],
+        [0.017, 0.016, 0.01],
+        0.002,
+      );
+    }
+  }
   part(frame, new T.TorusGeometry(0.046, 0.002, 6, 40), glass, [0, 0, -1]);
   return frame;
 }

@@ -71,3 +71,23 @@ test("carrier stays above the dry lake and settles on it in both players", () =>
     }
   }
 }, 30000);
+
+test("ejected shields tumble independently and settle above the lake floor", () => {
+  const film = setup();
+  const shields = film.root.children.filter((node) =>
+    node.name.startsWith("Shield"),
+  );
+  expect(shields.length).toBe(8);
+  film.sample(11);
+  expect(shields[0].position.y).toBeGreaterThan(shields[4].position.y);
+  const bounds = new T.Box3();
+  for (let frame = 13 * fps; frame < duration * fps; frame++) {
+    film.sample(frame / fps);
+    for (const panel of shields) {
+      bounds.setFromObject(panel, true);
+      expect(bounds.min.y).toBeGreaterThanOrEqual(-8);
+      expect(bounds.min.z).toBeGreaterThan(-18);
+      if (frame > 16 * fps) expect(bounds.min.y).toBeLessThan(-7.98);
+    }
+  }
+}, 15000);

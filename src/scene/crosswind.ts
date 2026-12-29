@@ -1,3 +1,4 @@
+import { fracture } from "./fracture";
 import { lakeFloor, plumeTexture } from "./desert";
 import * as T from "three";
 import { carrier, cockpit } from "../models/carrier";
@@ -152,7 +153,8 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
       eye.add(new V(14 - t * 3, 9 - t * 2, 19));
       break;
     case 1:
-      eye.set(-13, 1, -224);
+      eye.set(-17, 1.7, -224);
+      target.z += 1.4;
       break;
     case 2:
       eye.set(-25 + (t - 4) * 4, 23, -19 - t);
@@ -164,7 +166,8 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
       target.set(0, 14, 0);
       break;
     case 4:
-      eye.add(new V(1, 4, -16));
+      eye.add(new V(4 - 3 * (t - 8), 4.8 - (t - 8), -18));
+      target.y += 1.1;
       break;
     case 5:
       eye.add(new V(8, 5, -16));
@@ -172,14 +175,18 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
       break;
 
     case 6:
-      eye.set(14, 5, 14);
+      eye.set(17, 3, 14);
+      target.z += 1.6;
       break;
     case 7:
       eye.set(38 - (t - 12) * 6, 14 - (t - 12) * 2.6, -69);
       target.copy(ship.position);
+      const shock = Math.max(0, t - 14.43);
+      target.y += 1.4 * Math.sin(shock * 24) * Math.exp(-shock * 3.2);
+      target.x += 2 * Math.sin((t - 12.5) * 1.5);
       break;
     default:
-      eye.add(new V(-9, 3, 18));
+      eye.add(new V(-9 - (t - 16) * 4, 3 + (t - 16) * 2, 18));
       target.y -= 2;
   }
 
@@ -220,6 +227,7 @@ export function crosswind(fighter: T.Group) {
   const { ship, guns } = carrier(root);
   const drop = descent(ship, guns);
   const effects = [
+    fracture(root),
     impactDust(root),
     burst(root, 0, new V(-15, 19, -9), 10.8),
     burst(root, 1, new V(15, 19, -9), 11.1),

@@ -160,6 +160,18 @@ function turbine(parent: T.Group, side: Side, paint: Paint) {
     ]),
     paint,
   );
+  for (let row = 0; row < 7; row++) {
+    const z = -1.76 + row * 0.17;
+    const louver = box(
+      pod,
+      steel,
+      [0, 0.68 + row * 0.005, z],
+      [0.73, 0.06, 0.09],
+      0.012,
+    );
+    louver.rotation.x = 0.38;
+  }
+  box(pod, paint, [side * 0.61, 0.12, -0.88], [0.08, 0.17, 1.96], 0.025);
   disk(pod, dark, 0.52, 0.12, 1.4);
   part(pod, new T.TorusGeometry(0.48, 0.066, 8, 40), steel, [0, 0, 1.48]);
   const fan = joint(pod, "Intake" + side, [0, 0, 1.475]);

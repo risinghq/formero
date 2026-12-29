@@ -137,7 +137,7 @@ def prepare(scene):
     scene.frame_set(0)
 
 
-def encode_impact(scene, first, count):
+def encode(scene, frames, output):
     subprocess.run(
         [
             "ffmpeg",
@@ -147,11 +147,11 @@ def encode_impact(scene, first, count):
             "-framerate",
             str(scene.render.fps),
             "-start_number",
-            str(first),
+            str(frames.start),
             "-i",
             "dist/cinema-%03d.png",
             "-frames:v",
-            str(count),
+            str(len(frames)),
             "-c:v",
             "libx264",
             "-crf",
@@ -160,7 +160,7 @@ def encode_impact(scene, first, count):
             "yuv420p",
             "-movflags",
             "+faststart",
-            "dist/impact.mp4",
+            output,
         ],
         check=True,
     )
@@ -168,7 +168,9 @@ def encode_impact(scene, first, count):
 
 def render():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--impact", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--impact", action="store_true")
+    mode.add_argument("--film", action="store_true")
     parser.add_argument("frames", type=int, nargs="*")
     parser.add_argument("--percent", type=int, default=50)
     parser.add_argument("--samples", type=int, default=8)
@@ -182,14 +184,20 @@ def render():
     scene.cycles.samples = options.samples
     scene.render.image_settings.media_type = "IMAGE"
     scene.render.image_settings.file_format = "PNG"
-    impact = range(300, 384)
-    frames = impact if options.impact else options.frames
+    frames = options.frames
+    if options.impact:
+        frames = range(300, 384)
+    if options.film:
+        frames = range(scene.frame_start, scene.frame_end + 1)
+
     for frame in frames:
         scene.frame_set(frame)
         scene.render.filepath = str(Path(f"dist/cinema-{frame:03}.png").resolve())
         bpy.ops.render.render(write_still=True)
     if options.impact:
-        encode_impact(scene, impact.start, len(impact))
+        encode(scene, frames, "dist/impact.mp4")
+    if options.film:
+        encode(scene, frames, "dist/crosswind-cycles.mp4")
 
 
 if __name__ == "__main__":
