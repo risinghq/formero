@@ -1,8 +1,8 @@
-import type { State, loft } from "./shape";
+import type { State, loft } from "../models/shape";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { binary } from "./parts";
+import { binary } from "../models/parts";
 
 function geometry({ vertices, faces }: ReturnType<typeof loft>) {
   const positions = vertices.flat();

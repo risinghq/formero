@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { type Point, loft, presets, segments } from "./shape.js";
+import { type Point, loft, presets, segments } from "../src/models/shape.js";
 
 for (const [name, points] of Object.entries(presets)) {
   test(name + " has a closed, consistently wound surface in metres", () => {

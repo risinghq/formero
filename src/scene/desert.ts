@@ -17,7 +17,7 @@ function elevation(x: number, z: number) {
   return dunes + wall + 0.4 * Math.sin(0.59 * x + 11 * v);
 }
 
-function sand() {
+export function sand() {
   const geometry = new T.PlaneGeometry(260, period, 220, 240).rotateX(
     -Math.PI / 2,
   );
@@ -70,7 +70,7 @@ function outcrops() {
   return field;
 }
 
-function dust() {
+export function plumeTexture() {
   const size = 64;
   const pixels = new Uint8Array(size * size * 4);
   for (let i = 0; i < pixels.length; i += 4) {
@@ -83,6 +83,10 @@ function dust() {
   puff.magFilter = T.LinearFilter;
   puff.needsUpdate = true;
 
+  return puff;
+}
+
+function dust() {
   const centers = [];
   for (let i = 0; i < 260; i++) {
     const x = 33 * Math.sin(i * 41.8);
@@ -93,7 +97,7 @@ function dust() {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.Float32BufferAttribute(centers, 3));
   const material = new T.PointsMaterial({
-    map: puff,
+    map: plumeTexture(),
     color: "#ffcea0",
     opacity: 0.32,
     size: 15,
@@ -122,22 +126,31 @@ function sunlight() {
   return sun;
 }
 
+export const tileOffsets = [-2, -1, 0, 1].map((index) => index * period);
+
 export function desert(scene: T.Scene) {
   const world = new T.Group();
   const tile = new T.Group();
   tile.add(sand(), outcrops(), dust());
-  for (const index of [-1, 0, 1]) {
+  for (const offset of tileOffsets) {
     const copy = tile.clone();
-    copy.position.z = index * period;
+    copy.position.z = offset;
     world.add(copy);
   }
 
-  // The sand scrolls under the aircraft. The light stays fixed in scene space.
   const lighting = new T.Group();
-  lighting.add(sunlight(), new T.HemisphereLight("#c4ddff", "#cb7c47", 0.64));
+  const sun = sunlight();
+  lighting.add(
+    sun,
+    sun.target,
+    new T.HemisphereLight("#c4ddff", "#cb7c47", 0.64),
+  );
   scene.add(world, lighting);
   const haze = new T.FogExp2("#f7cea1", 0.019);
-  function move(seconds: number, visible: boolean) {
+  function move(seconds: number, visible: boolean, follow?: T.Vector3) {
+    sun.target.position.copy(follow ?? new T.Vector3());
+    sun.position.set(18, 22, -14).add(sun.target.position);
+    haze.density = follow ? 0.009 : 0.019;
     world.visible = visible;
     lighting.visible = visible;
     world.position.set(0, -8, (-period * seconds) / 8);

@@ -1,8 +1,10 @@
-import { desert, track } from "./desert";
+import { crosswind, duration } from "../scene/crosswind";
+import { bake } from "../scene/timeline";
+import { desert, track, sand, tileOffsets } from "../scene/desert";
 import * as T from "three";
-import { kestrel } from "./kestrel";
-import { binary } from "./parts";
-import { viewport } from "./studio";
+import { kestrel } from "../models/kestrel";
+import { binary } from "../models/parts";
+import { viewport } from "../scene/studio";
 
 function element(id: string) {
   return document.getElementById(id)!;
@@ -41,7 +43,10 @@ export function workshop(
   renderer.shadowMap.type = T.PCFShadowMap;
   const ground = desert(scene);
   const sky = new T.Color("#f7cea1");
+
   let model = aircraft();
+  let film: ReturnType<typeof crosswind>;
+  const movie = input("movie");
   let mixer: T.AnimationMixer;
   let frame = 0;
   const time = input("time");
@@ -56,10 +61,22 @@ export function workshop(
 
   function sample(seconds: number) {
     mixer.setTime(seconds);
-    const flying = input("flight").checked;
-    ground(seconds, flying);
-    scene.background = flying ? sky : null;
+    const flying = input("flight").checked || movie.checked;
+    film.root.visible = movie.checked;
+    model.root.visible = !movie.checked;
     controls.enabled = !flying;
+    scene.background = flying ? sky : null;
+    if (movie.checked) {
+      element("shot").textContent = film.sample(seconds);
+      ground(0, true, film.fighter.position);
+      film.camera.aspect = camera.aspect;
+      film.camera.updateProjectionMatrix();
+      renderer.render(scene, film.camera);
+      return;
+    }
+    element("shot").textContent = "Flyby";
+    ground(seconds, flying);
+
     if (flying) track(camera, seconds, input("span").valueAsNumber);
     render();
   }
@@ -81,13 +98,17 @@ export function workshop(
   }
 
   function install() {
-    scene.add(model.root);
+    const copy = model.root.clone();
+    film = crosswind(copy);
+    scene.add(model.root, film.root);
     mixer = new T.AnimationMixer(model.root);
     mixer.clipAction(model.clip).play();
+    mixer.clipAction(model.clip, copy).play();
     inspect();
   }
 
   function rebuild() {
+    release(film.root);
     release(model.root);
     model = aircraft();
     install();
@@ -102,7 +123,7 @@ export function workshop(
   function start() {
     const origin = performance.now() - time.valueAsNumber * 1000;
     function tick(now: number) {
-      time.valueAsNumber = ((now - origin) / 1000) % 8;
+      time.valueAsNumber = ((now - origin) / 1000) % Number(time.max);
       pose();
       frame = requestAnimationFrame(tick);
     }
@@ -120,21 +141,34 @@ export function workshop(
   play.onclick = () => (frame ? pause() : start());
 
   function switchView() {
-    if (!input("flight").checked) reset();
+    pause();
+    time.max = String(movie.checked ? duration : 8);
+    if (!input("flight").checked && !movie.checked) reset();
     pose();
   }
-  input("flight").onchange = switchView;
+  input("flight").onchange = () => {
+    movie.checked = false;
+    switchView();
+  };
+  movie.onchange = () => {
+    input("flight").checked = false;
+    time.value = "0";
+    switchView();
+  };
   element("reset").onclick = () => {
+    movie.checked = false;
     input("flight").checked = false;
     switchView();
   };
 
   Object.assign(window, {
-    flightFrame(seconds: number) {
+    duration,
+    flightFrame(seconds: number, sequence = false, width = 1280) {
+      movie.checked = sequence;
       input("flight").checked = true;
       camera.aspect = 16 / 9;
       camera.updateProjectionMatrix();
-      renderer.setSize(1280, 720, false);
+      renderer.setSize(width, (width * 9) / 16, false);
       sample(seconds);
       return renderer.domElement.toDataURL("image/jpeg", 0.96);
     },
@@ -144,6 +178,24 @@ export function workshop(
     const asset = aircraft();
 
     try {
+      if (movie.checked) {
+        const sequence = crosswind(asset.root);
+        const motion = new T.AnimationMixer(asset.root);
+        motion.clipAction(asset.clip).play();
+        const clip = bake(sequence.root, duration, (t) => {
+          motion.setTime(t);
+          sequence.sample(t);
+        });
+        const tile = sand();
+        for (const offset of tileOffsets) {
+          const ground = tile.clone();
+          ground.position.set(0, -8, offset);
+          sequence.root.add(ground);
+        }
+        download(await binary(sequence.root, [clip]), "glb");
+        release(sequence.root);
+        return;
+      }
       download(await binary(asset.root, [asset.clip]), "glb");
     } finally {
       release(asset.root);
@@ -152,6 +204,7 @@ export function workshop(
   };
 
   install();
+  new ResizeObserver(pose).observe(element("hangar"));
   requestAnimationFrame(reset);
   return { pause };
 }

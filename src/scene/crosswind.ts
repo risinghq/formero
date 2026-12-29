@@ -1,0 +1,215 @@
+import { plumeTexture } from "./desert";
+import * as T from "three";
+import { carrier, cockpit } from "../models/carrier";
+import { joint, part } from "../models/parts";
+import { shotAt } from "./timeline";
+
+const V = T.Vector3;
+export const duration = 18;
+export const shots = [
+  "Approach",
+  "Skim",
+  "Battery",
+  "Cockpit",
+  "Barrel roll",
+  "Salvo",
+  "Underpass",
+  "Impact",
+  "Escape",
+];
+const starts = [0, 2.5, 4, 6, 8, 9.5, 11, 12.5, 16];
+const glow = new T.MeshStandardMaterial({
+  emissive: 0xff4106,
+  emissiveIntensity: 5,
+});
+const smoke = new T.MeshStandardMaterial({
+  color: 0x241e21,
+  map: plumeTexture(),
+  transparent: true,
+  depthWrite: false,
+  opacity: 0.89,
+});
+const ice = new T.MeshStandardMaterial({
+  emissive: 0x22ceff,
+  emissiveIntensity: 5,
+});
+
+function route(t: number) {
+  const climb = T.MathUtils.smoothstep(t, 12, 17);
+  return new V(
+    6 * Math.sin(t * 1.6),
+    2 + 2 * Math.cos(t * 1.25) + 26 * climb,
+    (t - 12) * 25,
+  );
+}
+
+function bolt(
+  root: T.Group,
+  index: number,
+  start: number,
+  end: number,
+  from: T.Vector3,
+  to: T.Vector3,
+) {
+  const beam = joint(root, "Bolt" + index, from.toArray());
+  beam.lookAt(to);
+  const outgoing = index >= 4;
+  part(
+    beam,
+    new T.CylinderGeometry(0.1, 0.24, 6, 8).rotateX(Math.PI / 2),
+    outgoing ? ice : glow,
+  );
+  const trail = part(
+    beam,
+    new T.CylinderGeometry(0.14, 0.02, 1, 8).rotateX(Math.PI / 2),
+    outgoing ? ice : glow,
+  );
+  trail.name = "Trail" + index;
+  return (t: number) => {
+    const u = T.MathUtils.clamp((t - start) / (end - start), 0, 1);
+    beam.position.lerpVectors(from, to, u);
+    beam.scale.setScalar(t >= start && t < end ? 1 : 0.00001);
+    trail.scale.z = 1 + u * 14;
+    trail.position.z = -trail.scale.z / 2;
+  };
+}
+
+function burst(root: T.Group, index: number, point: T.Vector3, time: number) {
+  const group = joint(root, "Blast" + index, point.toArray());
+  const clouds = Array.from({ length: 32 }, (_, i) => {
+    const node = part(
+      group,
+      i % 3 ? new T.IcosahedronGeometry(1, 1) : new T.PlaneGeometry(7, 7),
+      i % 3 ? glow : smoke,
+    );
+    node.name = "Ejecta" + index + "_" + i;
+    return node;
+  });
+  return (t: number, camera: T.Camera) => {
+    clouds.forEach((node, i) => {
+      const age = Math.max(0, t - time - (i % 5) * 0.055);
+      const speed = 4 + (i % 7) * 2;
+      const radius = speed * Math.log1p(age);
+      const flame = i % 3 !== 0;
+      if (!flame) node.quaternion.copy(camera.quaternion);
+      const size = flame
+        ? Math.max(0, 1.5 - age) *
+          Math.min(age * 6, 1) *
+          ((i % 4) + 0.6) *
+          (i % 2 ? 0.32 : 1)
+        : Math.min(age * 3, 5);
+      node.scale.setScalar(Math.max(0.00001, size));
+      node.position.set(
+        radius * Math.cos(i * 2.4),
+        radius * Math.sin(i * 2.4) + (flame ? -4 * age * age : age * 6),
+        (-radius * (i % 4)) / 4,
+      );
+    });
+  };
+}
+
+function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
+  const p = craft.position;
+  const shot = shotAt(starts, t);
+  const target = p.clone();
+  const eye = p.clone();
+  switch (shot) {
+    case 0:
+      eye.add(new V(14 - t * 3, 9 - t * 2, 19));
+      break;
+    case 1:
+      eye.set(-13, 1, -224);
+      break;
+    case 2:
+      eye.set(-25 + (t - 4) * 4, 23, -19 - t);
+      target.set(-15, 19, -9);
+      break;
+    case 3:
+      eye.add(new V(0, 1.6, 4));
+      target.set(0, 14, 0);
+      break;
+    case 4:
+      eye.add(new V(1, 4, -16));
+      break;
+    case 5:
+      eye.add(new V(8, 5, -16));
+      target.add(new V(-2, 3, 7));
+      break;
+    case 6:
+      eye.set(14, 5, 14);
+      break;
+    case 7:
+      eye.set(42 - (t - 12) * 6, 28, -64);
+      target.copy(ship.position);
+      break;
+    default:
+      eye.add(new V(-9, 3, 18));
+      target.y -= 2;
+  }
+  camera.position.copy(eye);
+  camera.lookAt(target);
+  if (shot === 3 || shot === 4) camera.rotateZ(0.19 * Math.sin(t * 5));
+  return shot;
+}
+
+export function crosswind(fighter: T.Group) {
+  const root = new T.Group();
+  root.name = "Crosswind";
+  root.add(fighter);
+  const camera = new T.PerspectiveCamera(40, 16 / 9, 0.05, 500);
+  camera.name = "Director";
+  root.add(camera);
+  const hud = cockpit(camera);
+  const { ship, guns } = carrier(root);
+  const effects = [
+    burst(root, 0, new V(-15, 19, -9), 10.8),
+    burst(root, 1, new V(15, 19, -9), 11.1),
+    burst(root, 2, new V(0, 19, -7), 13),
+    burst(root, 3, new V(20, 8, -7), 14.3),
+    burst(root, 4, new V(-22, 9, -7), 15),
+  ];
+  for (let i = 0; i < 4; i++) {
+    const t = 5.2 + i * 0.94;
+    effects.push(
+      bolt(
+        root,
+        i,
+        t,
+        t + 1.2,
+        new V(i % 2 ? 15 : -15, 19, -8),
+        route(t + 1.2).add(new V(3, 3, 0)),
+      ),
+    );
+  }
+  for (const side of [-1, 1]) {
+    const t = 9.75 + side * 0.15;
+    effects.push(
+      bolt(
+        root,
+        5 + side,
+        t,
+        t + 1.2,
+        route(t).add(new V(side * 2, 0, 0)),
+        new V(side * 15, 19, -9),
+      ),
+    );
+  }
+
+  function sample(t: number) {
+    fighter.position.copy(route(t));
+    fighter.lookAt(route(t + 0.01));
+    fighter.rotateZ(
+      0.45 * Math.sin(1.6 * t) +
+        Math.PI * 2 * T.MathUtils.smoothstep(t, 8, 9.5),
+    );
+    const fall = T.MathUtils.smoothstep(t, 12, 17);
+    ship.position.y = 21 - 26 * fall;
+    ship.rotation.z = -0.46 * fall;
+    for (const gun of guns) gun.lookAt(route(t + 1.2));
+    const shot = direct(camera, t, fighter, ship);
+    for (const effect of effects) effect(t, camera);
+    hud.scale.setScalar(shot === 3 ? 1 : 0.00001);
+    return shots[shot];
+  }
+  return { root, camera, fighter, sample };
+}

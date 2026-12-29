@@ -1,6 +1,6 @@
 import { workshop } from "./workshop";
-import { type State, type Point, presets, loft } from "./shape.js";
-import { studio } from "./studio.js";
+import { type State, type Point, presets, loft } from "../models/shape.js";
+import { studio } from "../scene/studio.js";
 
 function get(id: "preset"): HTMLSelectElement;
 function get(
@@ -225,7 +225,6 @@ get("save").onclick = () => {
 };
 get("load").onclick = () => get("source").click();
 get("source").onchange = async (event) => {
-
   try {
     const { state } = JSON.parse(
       await (event.target as HTMLInputElement).files![0].text(),

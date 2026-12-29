@@ -1,6 +1,7 @@
 """Run in Blender's text editor to select a saved Formero source."""
 
 import json
+from typing import ClassVar
 
 import bpy
 from bpy_extras.io_utils import ImportHelper
@@ -11,8 +12,10 @@ def finish(state):
     material.use_nodes = True
     shader = material.node_tree.nodes.get("Principled BSDF")
     color = state["color"]
-    channels = [int(color[start:start + 2], 16) / 255 for start in (1, 3, 5)]
-    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+    channels = [int(color[start : start + 2], 16) / 255 for start in (1, 3, 5)]
+    linear = [
+        v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels
+    ]
 
     material.diffuse_color = (*linear, 1)
     shader.inputs["Base Color"].default_value = material.diffuse_color
@@ -44,7 +47,7 @@ def import_form(path):
 class ImportForm(bpy.types.Operator, ImportHelper):
     bl_idname = "import_scene.formero"
     bl_label = "Import Formero source"
-    bl_options = {"REGISTER", "UNDO"}
+    bl_options: ClassVar[set[str]] = {"REGISTER", "UNDO"}
     filename_ext = ".json"
 
     def execute(self, context):

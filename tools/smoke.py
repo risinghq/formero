@@ -55,6 +55,54 @@ def fly(page):
     pending.value.save_as("dist/kestrel.glb")
 
 
+def export_sequence(page):
+    page.uncheck("#edges")
+    page.check("#movie")
+    page.fill("#time", "7")
+    assert page.inner_text("#shot") == "Cockpit"
+    page.fill("#time", "14")
+    assert page.inner_text("#shot") == "Impact"
+    page.locator("#hangar").screenshot(path="dist/impact.png")
+    with page.expect_download() as pending:
+        page.click("#flightExport")
+    pending.value.save_as("dist/crosswind.glb")
+
+
+def inspect_sequence():
+    import bpy
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.fps = 24
+    scene.frame_start = 0
+    scene.frame_end = 431
+    bpy.ops.import_scene.gltf(filepath=str(Path("dist/crosswind.glb").resolve()))
+    scene.camera = next(obj for obj in scene.objects if obj.type == "CAMERA")
+    scene.render.resolution_x = 1280
+    scene.render.resolution_y = 720
+
+    objects = scene.objects
+    scene.frame_set(0)
+    origin = scene.camera.matrix_world.translation.copy()
+    scene.frame_set(168)
+    assert (scene.camera.matrix_world.translation - origin).length > 100
+    assert objects["Canopy"].scale.x > 0.99
+    assert objects["Citadel"].matrix_world.translation.z > 20
+    scene.frame_set(240)
+    assert objects["Bolt4"].scale.x > 0.99
+    assert objects["Canopy"].scale.x < 0.01
+    scene.frame_set(408)
+    assert objects["Citadel"].matrix_world.translation.z < 0
+
+    bpy.ops.object.light_add(type="SUN", rotation=(0.7, -0.4, 0.5))
+    bpy.context.object.data.energy = 3.6
+    scene.world = bpy.data.worlds.new("Dawn")
+    scene.world.color = (0.65, 0.45, 0.32)
+    scene.frame_set(0)
+    print("Crosswind", len(scene.objects), "nodes", scene.frame_end + 1, "frames")
+    bpy.ops.wm.save_as_mainfile(filepath=str(Path("dist/crosswind.blend").resolve()))
+
+
 def inspect_aircraft():
     import bpy
 
@@ -88,7 +136,7 @@ def compare(folder):
     bpy.ops.import_scene.gltf(filepath=str(folder / "item.glb"))
     web = bpy.context.active_object
     assert native != web
-    assert abs(native.dimensions.z - .35) < 1e-6
+    assert abs(native.dimensions.z - 0.35) < 1e-6
     for left, right in zip(native.dimensions, web.dimensions):
         assert abs(left - right) < 1e-6
     print(native.dimensions, web.dimensions)
@@ -96,11 +144,16 @@ def compare(folder):
 
 with TemporaryDirectory() as directory:
     with sync_playwright() as driver:
-        browser = driver.chromium.launch(executable_path=os.getenv("CHROME"),
-                                         timeout=120000, args=["--enable-unsafe-swiftshader"])
-        page = browser.new_page(viewport={'width': 1440, 'height': 880})
+        browser = driver.chromium.launch(
+            executable_path=os.getenv("CHROME"),
+            timeout=120000,
+            args=["--enable-unsafe-swiftshader"],
+        )
+        page = browser.new_page(viewport={"width": 1440, "height": 880})
         exercise(page, Path(directory))
         fly(page)
+        export_sequence(page)
         browser.close()
     compare(Path(directory))
     inspect_aircraft()
+    inspect_sequence()

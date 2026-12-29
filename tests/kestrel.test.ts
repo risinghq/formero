@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { AnimationMixer, Box3, Mesh, Vector3 } from "three";
-import { kestrel } from "./kestrel";
-import { hull } from "./parts";
+import { kestrel } from "../src/models/kestrel";
+import { hull } from "../src/models/parts";
 
 const design = { span: 1, sweep: 32, color: "#ee521c" };
 
@@ -50,7 +50,7 @@ test("span changes the assembled model without invalid vertices", () => {
 });
 
 import { PerspectiveCamera } from "three";
-import { track } from "./desert";
+import { track } from "../src/scene/desert";
 
 test("the camera keeps both wingtips in frame throughout the flight", () => {
   for (const span of [1, 1.25]) {

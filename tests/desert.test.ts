@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { DirectionalLight, Scene, Vector3 } from "three";
-import { desert } from "./desert";
+import { desert } from "../src/scene/desert";
 
 test("the sun stays put as terrain moves and clears in inspection mode", () => {
   const scene = new Scene();

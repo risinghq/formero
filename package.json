@@ -1,13 +1,17 @@
 {
   "name": "formero",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc && bun build.ts",
+    "build": "tsc && bun tools/build.ts",
     "typecheck": "tsc",
     "test": "bun test",
-    "dev": "bun build.ts && python3 -m http.server 4173 --directory dist --bind 127.0.0.1"
+    "dev": "bun tools/dev.ts",
+    "lint": "oxlint src tools tests && oxfmt --check . && uv run --locked ruff check tools && uv run --locked ruff format --check tools",
+    "format": "oxfmt . && uv run --locked ruff format tools",
+    "smoke": "bun run build && uv run --locked python tools/smoke.py",
+    "film": "bun run build && uv run --locked python tools/film.py"
   },
   "dependencies": {
     "three": "^0.188.0"
@@ -15,7 +19,8 @@
   "devDependencies": {
     "@types/bun": "^1.5.0",
     "@types/three": "^0.188.0",
-    "prettier": "^3.10.3",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
     "typescript": "^7.1.2"
   }
 }
