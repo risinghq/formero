@@ -1,3 +1,4 @@
+import { impact } from "./impact";
 import { fracture } from "./fracture";
 import { lakeFloor, plumeTexture } from "./desert";
 import * as T from "three";
@@ -110,38 +111,6 @@ function burst(root: T.Group, index: number, point: T.Vector3, time: number) {
   };
 }
 
-function impactDust(root: T.Group) {
-  const material = new T.MeshStandardMaterial({
-    color: 0xcba47c,
-    map: plumeTexture(),
-    opacity: 0.68,
-    transparent: true,
-    depthWrite: false,
-  });
-  const sheet = new T.PlaneGeometry(1, 1);
-  const dust = Array.from({ length: 40 }, (_, i) => {
-    const node = part(root, sheet, material);
-    node.name = "Dust" + i;
-    return node;
-  });
-  return (t: number, camera: T.Camera) => {
-    dust.forEach((node, i) => {
-      const progress = i / (dust.length - 1);
-      const age = Math.max(0, t - 14.4 - progress * 1.42);
-      const drift = Math.sqrt(age) * (5 + Math.sin(i) * 3);
-      const scale = Math.min(1, age * 3);
-      node.position.set(
-        31 - progress * 61 + drift * 0.45,
-        lakeFloor + age * 1.6,
-        (i % 2 ? 1 : -1) * (6 + drift),
-      );
-      node.scale.setScalar(0.00001 + scale * (14 + drift));
-      node.quaternion.copy(camera.quaternion);
-      node.rotateZ(i + age * 0.25);
-    });
-  };
-}
-
 function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
   const p = craft.position;
   const shot = shotAt(starts, t);
@@ -228,7 +197,7 @@ export function crosswind(fighter: T.Group) {
   const drop = descent(ship, guns);
   const effects = [
     fracture(root),
-    impactDust(root),
+    impact(root, ship),
     burst(root, 0, new V(-15, 19, -9), 10.8),
     burst(root, 1, new V(15, 19, -9), 11.1),
     burst(root, 2, new V(0, 19, -7), 13),

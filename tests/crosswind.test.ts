@@ -91,3 +91,24 @@ test("ejected shields tumble independently and settle above the lake floor", () 
     }
   }
 }, 15000);
+
+test("each contact throws gravel and dust only after that end hits", () => {
+  const film = setup();
+  for (const [index, frame] of [345, 365, 380].entries()) {
+    const chips = film.root.children.filter((node) =>
+      node.name.startsWith("Spall" + index + "_"),
+    );
+    const dust = film.root.getObjectByName("Dust" + index)!;
+    expect(chips.length).toBeGreaterThan(0);
+    film.sample((frame + 6) / fps);
+    expect(dust.scale.x).toBeGreaterThan(1);
+    for (const chip of chips) {
+      expect(chip.scale.x).toBeGreaterThan(0.001);
+      expect(chip.position.y - chip.scale.x).toBeGreaterThanOrEqual(-8);
+    }
+
+    film.sample((frame - 1) / fps);
+    expect(dust.scale.x).toBeLessThan(0.001);
+    for (const chip of chips) expect(chip.scale.x).toBeLessThan(0.001);
+  }
+});
