@@ -99,13 +99,18 @@ def shutter(scene):
     scene.render.use_motion_blur = True
     scene.render.motion_blur_shutter = 0.42
     camera = scene.camera
+    animation = camera.animation_data
+    strip = animation.action.layers[0].strips[0]
+    curves = strip.channelbag(animation.action_slot).fcurves
     previous = None
     for frame in range(scene.frame_start, scene.frame_end + 1):
         scene.frame_set(frame)
         location = camera.matrix_world.translation.copy()
         if previous is not None and (location - previous).length > 6:
-            for offset, value in [(-2, 0.42), (-1, 0), (0, 0), (1, 0.42)]:
-                scene.render.motion_blur_shutter = value
+            for curve in curves:
+                curve.keyframe_points[frame - 1].interpolation = "CONSTANT"
+            for offset in (-2, -1, 0, 1):
+                scene.render.motion_blur_shutter = 0.42 if offset in (-2, 1) else 0.001
                 scene.render.keyframe_insert(
                     "motion_blur_shutter", frame=frame + offset
                 )
