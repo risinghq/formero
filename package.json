@@ -1,0 +1,16 @@
+{
+  "name": "formero",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.js",
+    "test": "bun test",
+    "dev": "bun build.js && python3 -m http.server 4173 --directory dist --bind 127.0.0.1"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}

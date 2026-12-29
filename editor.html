@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formero · Shape studio</title>
+<style>/*style*/</style>
+<header><strong>◒ Formero</strong><select aria-label="Starting shape" id="preset"></select>
+<button id="undo">Undo</button><button id="save">Save source</button><button id="export">Export GLB ↓</button></header>
+<main>
+<section><h2>Profile <button id="trace">+ Reference</button></h2>
+<input hidden id="photo" type="file" accept="image/*">
+<svg viewBox="-100 -10 200 220" aria-label="Drag profile points to shape the object">
+<image x="-100" y="0" width="200" height="200" opacity=".45"/>
+<path d="M0 0V200" stroke="#999" stroke-dasharray="2 2"/>
+<polygon fill="#ec643326" stroke="#dd5625"/>
+<g></g></svg>
+<p>Drag points to shape · Tap a line to split</p>
+<button id="remove">Delete selected point</button></section>
+<div id="preview"><span id="size"></span></div>
+<section><h2>Shape</h2>
+<label>Height (mm)<input type="number" min="1" max="5000" id="mm" value="240"></label>
+<label>Depth<input type="range" id="depth" min=".2" max="1.4" step=".01" value="1"></label>
+<label>Squareness<input type="range" id="power" min="2" max="8" step=".1" value="2"></label>
+<label>Smoothing<input type="range" id="smoothing" min="0" max="2" step="1" value="1"></label>
+<h2>Finish</h2>
+<label>Color<input type="color" id="color" value="#b64218"></label>
+<label>Roughness<input type="range" id="roughness" min=".05" max="1" step=".01" value=".27"></label>
+<label>Metallic<input type="range" id="metal" min="0" max="1" step=".01" value=".15"></label>
+<label>Wireframe<input type="checkbox" id="wire"></label>
+<hr><button id="load">Open source…</button><input type="file" hidden id="source" accept=".json">
+<p>Save source to resume editing or import into Blender with formero.py.</p></section>
+</main>
+<script>/*app*/</script></html>
