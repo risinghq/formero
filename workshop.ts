@@ -37,6 +37,8 @@ export function workshop(
   const { scene, camera, controls, render, renderer } = viewport(
     element("hangar"),
   );
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
   const ground = desert(scene);
   const sky = new T.Color("#f7cea1");
   let model = aircraft();

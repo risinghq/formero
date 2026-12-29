@@ -1,3 +1,4 @@
+import { clad } from "./skin";
 import * as T from "three";
 import { box, hull, joint, part, plate, turn } from "./parts";
 
@@ -361,6 +362,9 @@ export function kestrel({ span, sweep, color }: Aircraft) {
     const material = node.material as Paint;
     if (!finishes.has(material)) finishes.set(material, material.clone());
     node.material = finishes.get(material)!;
+    if (material === ceramic || material === paint) clad(node);
+    node.castShadow = true;
+    node.receiveShadow = true;
   });
   return { root, clip };
 }

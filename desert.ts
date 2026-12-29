@@ -41,7 +41,9 @@ function sand() {
     flatShading: true,
     roughness: 1,
   });
-  return new T.Mesh(geometry, material);
+  const terrain = new T.Mesh(geometry, material);
+  terrain.receiveShadow = true;
+  return terrain;
 }
 
 function outcrops() {
@@ -63,29 +65,84 @@ function outcrops() {
     pose.updateMatrix();
     field.setMatrixAt(i, pose.matrix);
   }
+  field.castShadow = true;
+  field.receiveShadow = true;
   return field;
+}
+
+function dust() {
+  const size = 64;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const x = ((i / 4) % size) - 32,
+      y = Math.floor(i / 4 / size) - 32;
+    const density = Math.exp(-(x * x + y * y) / 108);
+    pixels.set([255, 255, 255, Math.round(255 * density)], i);
+  }
+  const puff = new T.DataTexture(pixels, size, size);
+  puff.magFilter = T.LinearFilter;
+  puff.needsUpdate = true;
+
+  const centers = [];
+  for (let i = 0; i < 260; i++) {
+    const x = 33 * Math.sin(i * 41.8);
+    const z = ((i * 17.37) % period) - period / 2;
+    const y = elevation(x, z) + 2.4 + 1.9 * Math.cos(i * 8);
+    centers.push(x, y, z);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(centers, 3));
+  const material = new T.PointsMaterial({
+    map: puff,
+    color: "#ffcea0",
+    opacity: 0.32,
+    size: 15,
+    transparent: true,
+    depthWrite: false,
+  });
+  return new T.Points(geometry, material);
+}
+
+function sunlight() {
+  const sun = new T.DirectionalLight("#ffdfa9", 3.6);
+  sun.position.set(18, 22, -14);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, {
+    left: -16,
+    right: 16,
+    top: 16,
+    bottom: -16,
+    near: 1,
+    far: 65,
+  });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.025;
+  sun.shadow.bias = -0.00018;
+  return sun;
 }
 
 export function desert(scene: T.Scene) {
   const world = new T.Group();
   const tile = new T.Group();
-  tile.add(sand(), outcrops());
+  tile.add(sand(), outcrops(), dust());
   for (const index of [-1, 0, 1]) {
     const copy = tile.clone();
     copy.position.z = index * period;
     world.add(copy);
   }
 
-  const sun = new T.DirectionalLight("#ffdbaf", 3.2);
-  sun.position.set(-12, 6, 4);
-  world.add(sun);
-  scene.add(world);
-  const haze = new T.FogExp2("#f7cea1", 0.016);
+  // The sand scrolls under the aircraft. The light stays fixed in scene space.
+  const lighting = new T.Group();
+  lighting.add(sunlight(), new T.HemisphereLight("#c4ddff", "#cb7c47", 0.64));
+  scene.add(world, lighting);
+  const haze = new T.FogExp2("#f7cea1", 0.019);
   function move(seconds: number, visible: boolean) {
     world.visible = visible;
+    lighting.visible = visible;
     world.position.set(0, -8, (-period * seconds) / 8);
     scene.fog = visible ? haze : null;
-    scene.environmentIntensity = visible ? 0.48 : 1;
+    scene.environmentIntensity = visible ? 0.3 : 1;
   }
   return move;
 }

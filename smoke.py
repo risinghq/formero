@@ -61,6 +61,8 @@ def inspect_aircraft():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(Path("dist/kestrel.glb").resolve()))
     scene = bpy.context.scene
+    textured = [image for image in bpy.data.images if image.size[0] == 512]
+    assert textured and all(image.packed_file for image in textured)
     scene.frame_start = 0
     scene.frame_end = 8 * scene.render.fps - 1
     assert all(obj.data.polygons for obj in scene.objects if obj.type == "MESH")
