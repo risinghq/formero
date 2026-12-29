@@ -1,4 +1,19 @@
-export const presets = {
+export type Point = [number, number];
+export interface Profile {
+  points: Point[];
+  mm: number;
+  depth: number;
+  power: number;
+  smoothing?: number;
+}
+export interface State extends Profile {
+  preset: string;
+  color: string;
+  roughness: number;
+  metal: number;
+  smoothing: number;
+}
+export const presets: Record<string, Point[]> = {
   Flask: [
     [40, 0],
     [45, 2],
@@ -52,9 +67,10 @@ export const presets = {
 
 export const segments = 64;
 
-function ring([radius, height], { depth, power, mm }) {
+function ring([radius, height]: Point, { depth, power, mm }: Profile) {
   const scale = mm / 200000;
-  const bend = (value) => Math.sign(value) * Math.abs(value) ** (2 / power);
+  const bend = (value: number) =>
+    Math.sign(value) * Math.abs(value) ** (2 / power);
   return Array.from({ length: segments }, (_, index) => {
     const angle = (-2 * Math.PI * index) / segments;
     return [
@@ -65,9 +81,10 @@ function ring([radius, height], { depth, power, mm }) {
   });
 }
 
-export function loft(spec) {
+export function loft(spec: Profile) {
   let points = spec.points;
-  for (let pass = 0; pass < spec.smoothing; pass++) points = soften(points);
+  for (let pass = 0; pass < (spec.smoothing ?? 0); pass++)
+    points = soften(points);
   const vertices = points.flatMap((point) => ring(point, spec));
   const faces = [];
   for (let row = 0; row < points.length - 1; row++) {
@@ -84,7 +101,7 @@ export function loft(spec) {
   return { vertices, faces };
 }
 
-function soften(points) {
+function soften(points: Point[]) {
   const result = [points[0]];
   for (let i = 1; i < points.length; i++) {
     const [startRadius, startHeight] = points[i - 1];
@@ -96,6 +113,6 @@ function soften(points) {
       ]);
     }
   }
-  result.push(points.at(-1));
+  result.push(points.at(-1)!);
   return result;
 }

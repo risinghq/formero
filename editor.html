@@ -4,6 +4,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Formero · Shape studio</title>
 <style>/*style*/</style>
+<nav><button id="profiles">Profile editor</button><button id="aircraft">Kestrel aircraft</button></nav>
+<div id="workshop" hidden>
+<header><strong>Kestrel / 01</strong><button id="flightExport">Export animated GLB ↓</button></header>
+<article><div id="hangar"></div>
+<section><h2>Assembly</h2>
+<select id="stage" aria-label="Build stage"><option>1 · Fuselage</option><option>2 · Engines</option><option>3 · Wings</option><option selected>4 · Complete</option></select>
+<label>Wing length<input id="span" type="range" min=".8" max="1.25" step=".01" value="1"></label>
+<label>Max sweep<input id="sweep" type="range" min="0" max="44" value="32"></label>
+<label>Paint<input id="paint" type="color" value="#ee521c"></label>
+<label>Desert flight<input id="flight" type="checkbox"></label>
+<label>Wireframe<input id="edges" type="checkbox"></label>
+<hr><h2>Flyby <output id="clock">0.00 s</output></h2>
+<input id="time" aria-label="Animation time" type="range" min="0" max="8" step=".01" value="0">
+<button id="play">Play</button> <button id="reset">Reset view</button>
+<p>Drag to orbit. Scroll to zoom. Export includes the entire aircraft and eight seconds of motion.</p>
+</section></article></div>
+<div id="profile">
 <header><strong>◒ Formero</strong><select aria-label="Starting shape" id="preset"></select>
 <button id="undo">Undo</button><button id="save">Save source</button><button id="export">Export GLB ↓</button></header>
 <main>
@@ -29,5 +46,5 @@
 <label>Wireframe<input type="checkbox" id="wire"></label>
 <hr><button id="load">Open source…</button><input type="file" hidden id="source" accept=".json">
 <p>Save source to resume editing or import into Blender with formero.py.</p></section>
-</main>
+</main></div>
 <script>/*app*/</script></html>

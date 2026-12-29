@@ -1,12 +1,12 @@
 import { test, expect } from "bun:test";
-import { loft, presets, segments } from "./shape.js";
+import { type Point, loft, presets, segments } from "./shape.js";
 
 for (const [name, points] of Object.entries(presets)) {
   test(name + " has a closed, consistently wound surface in metres", () => {
     const { vertices, faces } = loft({ points, depth: 0.7, power: 5, mm: 320 });
     expect(Math.max(...vertices.map((point) => point[1]))).toBeCloseTo(0.32, 6);
     expect(faces.length).toBe((points.length - 1) * segments + 2);
-    const edges = new Set();
+    const edges = new Set<string>();
     for (const face of faces) {
       for (const [i, start] of face.entries()) {
         const end = face[(i + 1) % face.length];
@@ -22,7 +22,7 @@ for (const [name, points] of Object.entries(presets)) {
 }
 
 test("smoothing keeps both end planes and the editable profile", () => {
-  const points = [
+  const points: Point[] = [
     [10, 0],
     [40, 100],
     [10, 200],
@@ -32,6 +32,6 @@ test("smoothing keeps both end planes and the editable profile", () => {
   expect(points).toHaveLength(3);
   expect(result.vertices).toHaveLength(12 * segments);
   expect(result.vertices[0][1]).toBe(0);
-  expect(result.vertices.at(-1)[1]).toBeCloseTo(0.2, 6);
+  expect(result.vertices.at(-1)![1]).toBeCloseTo(0.2, 6);
   expect(Math.max(...result.vertices.map(([x]) => x))).toBeLessThan(0.04);
 });

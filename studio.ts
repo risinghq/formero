@@ -1,9 +1,10 @@
+import type { State, loft } from "./shape";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { binary } from "./parts";
 
-function geometry({ vertices, faces }) {
+function geometry({ vertices, faces }: ReturnType<typeof loft>) {
   const positions = vertices.flat();
   const triangles = [];
   for (const [a, b, c, d] of faces.slice(0, -2))
@@ -23,7 +24,7 @@ function geometry({ vertices, faces }) {
   return result;
 }
 
-export function studio(host) {
+export function viewport(host: HTMLElement) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -44,19 +45,27 @@ export function studio(host) {
   const render = () => renderer.render(scene, camera);
   controls.addEventListener("change", render);
 
-  const model = new T.Mesh(
-    new T.BufferGeometry(),
-    new T.MeshStandardMaterial(),
-  );
-  scene.add(model);
   new ResizeObserver(() => {
+    if (!host.clientWidth || !host.clientHeight) return;
     camera.aspect = host.clientWidth / host.clientHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(host.clientWidth, host.clientHeight);
     render();
   }).observe(host);
 
-  function update(spec, mesh) {
+  return { scene, camera, controls, render, renderer };
+}
+export function studio(host: HTMLElement) {
+  const { scene, render } = viewport(host);
+  const model = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.MeshStandardMaterial(),
+  );
+  scene.add(model);
+  function update(
+    spec: State & { wire: boolean },
+    mesh: ReturnType<typeof loft>,
+  ) {
     model.geometry.dispose();
     model.geometry = geometry(mesh);
     model.material.color.set(spec.color);
@@ -71,7 +80,7 @@ export function studio(host) {
   async function exportGLB() {
     const asset = new T.Mesh(model.geometry, model.material.clone());
     asset.material.wireframe = false;
-    return new GLTFExporter().parseAsync(asset, { binary: true });
+    return binary(asset);
   }
   return { update, exportGLB };
 }

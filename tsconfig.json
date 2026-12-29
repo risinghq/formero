@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2023",
+    "module": "Preserve",
+    "types": ["bun"],
+    "skipLibCheck": true
+  },
+  "include": ["*.ts"]
+}

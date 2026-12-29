@@ -1,0 +1,50 @@
+main {
+  min-height: calc(100dvh - 122px);
+}
+nav {
+  display: flex;
+  gap: 8px;
+  background: #242427;
+  padding: 9px 20px;
+}
+nav button {
+  border: none;
+  color: #eee;
+  background: transparent;
+}
+nav button:hover,
+nav button[aria-pressed="true"] {
+  background: #444449;
+}
+article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  min-height: calc(100dvh - 122px);
+}
+article > div {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 48% 66%, #dac7ad, transparent 55%),
+    linear-gradient(#81939f, #f2dfc8 68%, #c4aa8c);
+}
+header button:only-of-type,
+article button:first-of-type {
+  background: #27252a;
+  color: white;
+}
+article section > input,
+article select {
+  width: 100%;
+  margin: 0 0 16px;
+}
+output {
+  font: 13px monospace;
+}
+@media (max-width: 760px) {
+  article {
+    display: block;
+  }
+  article > div {
+    height: 48vh;
+  }
+}
