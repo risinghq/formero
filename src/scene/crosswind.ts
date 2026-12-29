@@ -113,6 +113,7 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
   const shot = shotAt(starts, t);
   const target = p.clone();
   const eye = p.clone();
+
   switch (shot) {
     case 0:
       eye.add(new V(14 - t * 3, 9 - t * 2, 19));
@@ -124,6 +125,7 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
       eye.set(-25 + (t - 4) * 4, 23, -19 - t);
       target.set(-15, 19, -9);
       break;
+
     case 3:
       eye.add(new V(0, 1.6, 4));
       target.set(0, 14, 0);
@@ -135,6 +137,7 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
       eye.add(new V(8, 5, -16));
       target.add(new V(-2, 3, 7));
       break;
+
     case 6:
       eye.set(14, 5, 14);
       break;
@@ -146,6 +149,7 @@ function direct(camera: T.Camera, t: number, craft: T.Group, ship: T.Group) {
       eye.add(new V(-9, 3, 18));
       target.y -= 2;
   }
+
   camera.position.copy(eye);
   camera.lookAt(target);
   if (shot === 3 || shot === 4) camera.rotateZ(0.19 * Math.sin(t * 5));

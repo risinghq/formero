@@ -186,12 +186,14 @@ export function workshop(
           motion.setTime(t);
           sequence.sample(t);
         });
+
         const tile = sand();
         for (const offset of tileOffsets) {
           const ground = tile.clone();
           ground.position.set(0, -8, offset);
           sequence.root.add(ground);
         }
+
         download(await binary(sequence.root, [clip]), "glb");
         release(sequence.root);
         return;
