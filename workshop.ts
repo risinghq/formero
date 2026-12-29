@@ -51,6 +51,7 @@ export function workshop(
     controls.update();
     render();
   }
+
   function sample(seconds: number) {
     mixer.setTime(seconds);
     const flying = input("flight").checked;
@@ -60,10 +61,12 @@ export function workshop(
     if (flying) track(camera, seconds, input("span").valueAsNumber);
     render();
   }
+
   function pose() {
     sample(time.valueAsNumber);
     element("clock").textContent = time.valueAsNumber.toFixed(2) + " s";
   }
+
   function inspect() {
     const groups = ["Engine", "Sweep", "Fin"];
     model.root.traverse((node) => {
@@ -74,22 +77,26 @@ export function workshop(
     });
     pose();
   }
+
   function install() {
     scene.add(model.root);
     mixer = new T.AnimationMixer(model.root);
     mixer.clipAction(model.clip).play();
     inspect();
   }
+
   function rebuild() {
     release(model.root);
     model = aircraft();
     install();
   }
+
   function pause() {
     cancelAnimationFrame(frame);
     frame = 0;
     play.textContent = "Play";
   }
+
   function start() {
     const origin = performance.now() - time.valueAsNumber * 1000;
     function tick(now: number) {
@@ -109,6 +116,7 @@ export function workshop(
     pose();
   };
   play.onclick = () => (frame ? pause() : start());
+
   function switchView() {
     if (!input("flight").checked) reset();
     pose();
@@ -118,6 +126,7 @@ export function workshop(
     input("flight").checked = false;
     switchView();
   };
+
   Object.assign(window, {
     flightFrame(seconds: number) {
       input("flight").checked = true;
@@ -128,6 +137,7 @@ export function workshop(
       return renderer.domElement.toDataURL("image/jpeg", 0.96);
     },
   });
+
   element("flightExport").onclick = async () => {
     const asset = aircraft();
 
@@ -138,6 +148,7 @@ export function workshop(
       inspect();
     }
   };
+
   install();
   requestAnimationFrame(reset);
   return { pause };

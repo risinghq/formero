@@ -102,12 +102,14 @@ function position(event: PointerEvent): Point {
 svg.onpointerdown = (event) => {
   if (dragging !== null) return;
   if (!(event.target instanceof SVGElement)) return;
+
   const index = event.target.dataset.index;
   if (index === undefined) {
     if (event.target.tagName !== "polygon") return;
     const point = position(event);
     const above = points.findIndex(([, height]) => height >= point[1]);
     if (above < 1 || points[above][1] === point[1]) return;
+
     remember();
     selected = above;
     points.splice(above, 0, point);
@@ -115,10 +117,12 @@ svg.onpointerdown = (event) => {
     remember();
     selected = Number(index);
   }
+
   dragging = event.pointerId;
   svg.setPointerCapture(dragging);
   draw();
 };
+
 svg.onpointermove = (event) => {
   if (event.pointerId !== dragging) return;
   const [radius, height] = position(event);
@@ -132,9 +136,11 @@ svg.onpointermove = (event) => {
     );
   draw();
 };
+
 svg.onlostpointercapture = () => {
   dragging = null;
 };
+
 get("remove").onclick = () => {
   remember();
   points.splice(selected, 1);
@@ -142,12 +148,14 @@ get("remove").onclick = () => {
   draw();
 };
 get("undo").onclick = () => restore(history.pop()!);
+
 for (const name of Object.keys(presets))
   get("preset").add(new Option(name, name));
 let previous = structuredClone(spec());
 get("preset").onfocus = () => {
   previous = structuredClone(spec());
 };
+
 get("preset").onchange = () => {
   history.push(previous);
   const name = get("preset").value;
@@ -158,17 +166,20 @@ get("preset").onchange = () => {
   draw();
   previous = structuredClone(spec());
 };
+
 for (const key of controls) {
   const input = get(key);
   input.onfocus = () => {
     previous = structuredClone(spec());
   };
+
   input.onchange = () => {
     if (!input.validity.valid || !input.value) return;
     history.push(previous);
     previous = structuredClone(spec());
     draw();
   };
+
   input.oninput = () => {
     if (input.validity.valid && input.value) draw();
   };
@@ -179,6 +190,7 @@ for (const key of controls) {
     }
   };
 }
+
 get("wire").onchange = draw;
 get("trace").onclick = () => {
   const image = svg.querySelector("image")!;
@@ -187,6 +199,7 @@ get("trace").onclick = () => {
     get("trace").textContent = "+ Reference";
   } else get("photo").click();
 };
+
 get("photo").onchange = (event) => {
   const reader = new FileReader();
   reader.onload = () => {
@@ -204,6 +217,7 @@ function download(data: BlobPart, extension: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
+
 get("export").onclick = async () => download(await view.exportGLB(), "glb");
 get("save").onclick = () => {
   const state = spec();
@@ -211,6 +225,7 @@ get("save").onclick = () => {
 };
 get("load").onclick = () => get("source").click();
 get("source").onchange = async (event) => {
+
   try {
     const { state } = JSON.parse(
       await (event.target as HTMLInputElement).files![0].text(),
@@ -223,6 +238,7 @@ get("source").onchange = async (event) => {
   }
   (event.target as HTMLInputElement).value = "";
 };
+
 function valid(state: State) {
   const rows = state.points;
   if (
