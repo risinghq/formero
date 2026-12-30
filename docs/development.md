@@ -41,18 +41,31 @@ checks the footprint and the live and baked heights every half frame.
 ## Finish the hero shot
 
 [hero.py](../tools/hero.py) builds a four-second pass of the Kestrel through a
-canyon of scanned rock. It renders only the frames you name. Download the scans
-once, then render:
+canyon of scanned rock, with shells landing behind it. It renders only the
+frames you name. Download the scans and bake the effects once, then render:
 
 ```sh
 python tools/shot/assets.py
+blender -b --factory-startup --python tools/effects.py -- blast wake
 blender -b --factory-startup --python tools/hero.py -- 54 66 --steps
 ```
 
+[effects.py](../tools/effects.py) simulates one shell strike and the dust behind
+the jets, and leaves about 350 MB of VDB files in `dist/effects/`. `--look 4 9 16`
+also renders those frames of an effect alone. The shot plays the one strike
+several times, each with its own frame, place, size and turn, so you can move a
+strike without baking again. The dust follows the flight path: bake `wake` again
+after you change it.
+
+[flight.py](../tools/shot/flight.py) works out the path and the bank from the
+sideways push the pilot asks for.
+[camerawork.py](../tools/shot/camerawork.py) aims the camera late, as a person
+would, and shakes it when the sound of a strike arrives.
+
 Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`. The EXR
-keeps the sun and the sky apart, with distance and object masks.
-[comp.py](../tools/shot/comp.py) denoises each light, adds them, and applies
-the layers of `STACK` in order. Every layer is one node group: mute it in
+keeps the sun, the sky, the engines and the fire apart, with distance and object
+masks. [comp.py](../tools/shot/comp.py) denoises each light, sets its exposure
+and tint, adds them, and applies the layers of `STACK` in order. Every layer is one node group: mute it in
 Blender to see the frame without it. `--steps` writes one still per layer.
 `--finish` applies the layers again to frames you already rendered.
 

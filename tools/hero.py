@@ -1,7 +1,7 @@
 """Build, render and finish the hero shot: the Kestrel low through a canyon.
 
 Run it with Blender from the repository root, after
-`python tools/shot/assets.py`:
+`python tools/shot/assets.py` and the simulations of `tools/effects.py`:
 
     blender -b --factory-startup --python tools/hero.py -- 60
     blender -b --factory-startup --python tools/hero.py -- 60 --steps
@@ -12,69 +12,47 @@ nothing and composites the EXR files of an earlier run again.
 
 import argparse
 import sys
-from math import radians
 from pathlib import Path
+from random import Random
 
 import bpy
-from mathutils import Quaternion, Vector
+from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from shot import comp, craft, passes, world
+from shot import blast, camerawork, comp, craft, flight, passes, wake, world
+from shot.flight import EYE, FPS, FRAMES
 
-FPS = 24
-FRAMES = 96
 OUT = Path("dist/hero").resolve()
-EYE = Vector((3.2, 0, 0.62))
-BANK = radians(-24)
-LOOK = comp.Look(subject="Kestrel")
+LOOK = comp.Look(
+    subject="Kestrel",
+    exposure={"fire": -1.6},
+    tint={"fire": (1, 0.93, 0.03, 1)},
+)
 
 
 def aircraft(scene):
     """Build the Kestrel, with its burners and lamps in their own light."""
-    root, _ = craft.kestrel()
+    root, controls = craft.kestrel()
     for item in root.children_recursive:
         if item.type == "MESH":
             passes.use_light(scene, item, "engine")
-    return root
+    return root, controls
 
 
-def route(second):
-    """The flight line: down the wash toward the lens, then past its left."""
-    ahead = 118 - 33 * second
-    sway = 5 * (ahead / 118) ** 2
-    return Vector((-3.4 - sway, EYE.y + ahead, 3.9 + 0.03 * ahead))
+def strike(frame, x, y, size, turn):
+    """Aim one shell at the ground below (x, y)."""
+    place = Vector((x, y, world.height(x, y)))
+    return blast.Strike(frame, place, size, turn)
 
 
-def fly(root):
-    """Key the aircraft along its route, nose first and banked into the turn."""
-    root.rotation_mode = "QUATERNION"
-    for frame in range(-1, FRAMES + 2):
-        here = route(frame / FPS)
-        heading = route((frame + 1) / FPS) - here
-        level = heading.to_track_quat("-Y", "Z")
-
-        root.location = here
-        root.rotation_quaternion = Quaternion(heading, BANK) @ level
-        root.keyframe_insert("location", frame=frame)
-        root.keyframe_insert("rotation_quaternion", frame=frame)
-
-
-def camera(scene, root):
-    data = bpy.data.cameras.new("Director")
-    data.lens = 38
-    data.clip_end = 2000
-    data.dof.use_dof = True
-    data.dof.aperture_fstop = 2.0
-    data.dof.focus_object = root
-    eye = bpy.data.objects.new("Director", data)
-    scene.collection.objects.link(eye)
-    scene.camera = eye
-    eye.location = EYE + Vector((0, 0, world.height(EYE.x, EYE.y)))
-    for frame in range(-1, FRAMES + 2):
-        aim = route(frame / FPS + 0.05) - eye.location
-        eye.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
-        eye.keyframe_insert("rotation_euler", frame=frame)
+def effects(scene, strikes):
+    """Play the shells and the dust that the aircraft drags along the wash."""
+    random = Random(3)
+    rocks = world.load("namaqualand_rocks_01", 0.75)
+    for hit in strikes:
+        blast.strike(random, scene, hit, rocks)
+    wake.show(0).location = wake.CENTER
 
 
 def stage():
@@ -97,10 +75,20 @@ def stage():
 
 
 def build(scene):
+    # The shells walk up the wash behind the aircraft and just miss it.
+    strikes = [
+        strike(20, -7, 92, 2.4, 0.0),
+        strike(34, 10, 72, 2.2, 2.1),
+        strike(47, 1.5, 54, 2.0, 4.0),
+        strike(70, -20, 24, 2.2, 5.2),
+    ]
+    hits = [hit.frame / FPS for hit in strikes]
+
     world.desert(scene, EYE)
-    root = aircraft(scene)
-    fly(root)
-    camera(scene, root)
+    root, controls = aircraft(scene)
+    flight.fly(root, controls, hits)
+    camerawork.operate(scene, root, strikes)
+    effects(scene, strikes)
     passes.enable_passes(scene, 4, 420)
 
 

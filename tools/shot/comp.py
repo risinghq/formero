@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 import bpy
 from shot.passes import LIGHTS
+from shot.world import blend
 
 BLACK = (0, 0, 0, 1)
 LUMINANCE = (0.2126, 0.7152, 0.0722)
@@ -18,6 +19,7 @@ class Look:
     """The creative settings of one shot. Exposures are in stops."""
 
     exposure: dict = field(default_factory=dict)
+    tint: dict = field(default_factory=dict)
     fog: float = 0.14
     fog_color: tuple = (0.86, 0.66, 0.5, 1)
     sun_at: tuple = (0.8, 0.85)
@@ -321,7 +323,7 @@ STACK = (
 
 
 def light_mix(tree, passes, look):
-    """Denoise each light alone, set its exposure, and add them up."""
+    """Denoise each light alone, set its exposure and tint, and add them up."""
     total = None
     for name in LIGHTS:
         source = passes.outputs.get(f"Combined_{name}")
@@ -339,17 +341,9 @@ def light_mix(tree, passes, look):
         level.inputs["Exposure"].default_value = look.exposure.get(name, 0.0)
         tree.links.new(clean.outputs[0], level.inputs["Image"])
 
-        if total is None:
-            total = level.outputs[0]
-            continue
-        add = tree.nodes.new("ShaderNodeMix")
-        add.data_type = "RGBA"
-        add.blend_type = "ADD"
-        factor, first, second = [socket for socket in add.inputs if socket.enabled]
-        factor.default_value = 1
-        tree.links.new(total, first)
-        tree.links.new(level.outputs[0], second)
-        total = next(socket for socket in add.outputs if socket.enabled)
+        tint = look.tint.get(name, (1, 1, 1, 1))
+        light = blend(tree, 1, level.outputs[0], tint, "MULTIPLY")
+        total = blend(tree, 1, total, light, "ADD") if total else light
     return total
 
 
