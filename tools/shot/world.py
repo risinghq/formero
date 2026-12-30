@@ -21,6 +21,19 @@ RUST = (1, 0.66, 0.44, 1)
 # per unit of scale puts the rim underground.
 BURIED = 1.9
 
+# Each tier of the canyon: where its face stands, how high its foot is above the
+# ground, how large its scans are, and the share of its length that has fallen.
+# The sun stands low over the right wall, so a tall one would shade the wash.
+TIERS = {
+    -1: (
+        (33, -3, (1.45, 1.75), 0.0),
+        (46, 6, (1.4, 1.7), 0.25),
+        (62, 14, (1.7, 2.2), 0.4),
+    ),
+    1: ((38, -3, (1.45, 1.75), 0.0), (54, 2, (1.5, 1.8), 0.3)),
+}
+CANYON = (-150, 430)
+
 
 def height(x, y):
     """Ground level: a flat wash that rises into rough banks."""
@@ -141,10 +154,119 @@ def patch(name, material, center, size, step, drop=0.0):
     bpy.context.collection.objects.link(ground)
 
 
-def settle_dust(material, amount):
-    """Lay the wash's own dust on faces that look up, thinly on the rest."""
+def principled(material):
     tree = material.node_tree
     shader = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+    return tree, shader
+
+
+def bare_rock(material):
+    """Take the moss and grass out of a scan, and leave its light and dark."""
+    tree, shader = principled(material)
+    socket = shader.inputs["Base Color"]
+    grey = tree.nodes.new("ShaderNodeHueSaturation")
+    grey.inputs["Saturation"].default_value = 0.25
+    grey.inputs["Value"].default_value = 1.5
+    tree.links.new(socket.links[0].from_socket, grey.inputs["Color"])
+    tree.links.new(grey.outputs[0], socket)
+
+
+def hide_back(material):
+    """Keep the lens from seeing into the open back of a scan.
+
+    The back still casts its shadow, or the sun would shine through the wall.
+    """
+    tree, shader = principled(material)
+    back = tree.nodes.new("ShaderNodeNewGeometry").outputs["Backfacing"]
+    lens = tree.nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"]
+    unseen = tree.nodes.new("ShaderNodeMath")
+    unseen.operation = "MULTIPLY"
+    tree.links.new(back, unseen.inputs[0])
+    tree.links.new(lens, unseen.inputs[1])
+
+    clear = tree.nodes.new("ShaderNodeBsdfTransparent")
+    either = tree.nodes.new("ShaderNodeMixShader")
+    surface = shader.outputs[0].links[0].to_socket
+    tree.links.new(unseen.outputs[0], either.inputs[0])
+    tree.links.new(shader.outputs[0], either.inputs[1])
+    tree.links.new(clear.outputs[0], either.inputs[2])
+    tree.links.new(either.outputs[0], surface)
+
+
+def strata(material):
+    """Lay beds of rock across every piece of a wall.
+
+    The beds follow height in the world, so they run on from one scan to the
+    next. Hard beds stand out from the soft ones.
+    """
+    tree, shader = principled(material)
+    place = tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    beds = tree.nodes.new("ShaderNodeMapping")
+    beds.inputs["Scale"].default_value = (0.012, 0.012, 0.42)
+    tree.links.new(place, beds.inputs["Vector"])
+    layers = tree.nodes.new("ShaderNodeTexNoise")
+    layers.inputs["Scale"].default_value = 1
+    layers.inputs["Detail"].default_value = 4
+    layers.inputs["Roughness"].default_value = 0.62
+    tree.links.new(beds.outputs[0], layers.inputs["Vector"])
+
+    tones = tree.nodes.new("ShaderNodeValToRGB")
+    tones.color_ramp.elements[0].position = 0.36
+    tones.color_ramp.elements[0].color = (0.5, 0.36, 0.3, 1)
+    tones.color_ramp.elements[1].position = 0.66
+    tones.color_ramp.elements[1].color = (1, 0.94, 0.86, 1)
+    middle = tones.color_ramp.elements.new(0.5)
+    middle.color = (0.82, 0.6, 0.48, 1)
+    tree.links.new(layers.outputs[0], tones.inputs["Fac"])
+    color = shader.inputs["Base Color"]
+    tree.links.new(
+        blend(tree, 1, color.links[0].from_socket, tones.outputs[0], "MULTIPLY"), color
+    )
+
+    ledges = tree.nodes.new("ShaderNodeBump")
+    ledges.inputs["Distance"].default_value = 1.2
+    ledges.inputs["Strength"].default_value = 0.6
+    tree.links.new(layers.outputs[0], ledges.inputs["Height"])
+    normal = shader.inputs["Normal"]
+    if normal.is_linked:
+        tree.links.new(normal.links[0].from_socket, ledges.inputs["Normal"])
+    tree.links.new(ledges.outputs[0], normal)
+
+
+def bank_sand(material, low, high):
+    """Cover the foot of a scan with sand, between two heights of its own."""
+    tree, shader = principled(material)
+    socket = shader.inputs["Base Color"]
+    if not socket.is_linked:
+        return
+
+    place = tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    split = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(place, split.inputs[0])
+    ragged = tree.nodes.new("ShaderNodeTexNoise")
+    ragged.inputs["Scale"].default_value = 2 / (high - low)
+    ragged.inputs["Detail"].default_value = 5
+    tree.links.new(place, ragged.inputs["Vector"])
+    level = tree.nodes.new("ShaderNodeMath")
+    level.operation = "MULTIPLY_ADD"
+    level.inputs[1].default_value = high - low
+    tree.links.new(ragged.outputs[0], level.inputs[0])
+    tree.links.new(split.outputs["Z"], level.inputs[2])
+
+    cover = tree.nodes.new("ShaderNodeMapRange")
+    cover.interpolation_type = "SMOOTHSTEP"
+    cover.inputs["From Min"].default_value = low + (high - low) * 0.5
+    cover.inputs["From Max"].default_value = high + (high - low) * 0.5
+    cover.inputs["To Min"].default_value = 0.75
+    cover.inputs["To Max"].default_value = 0
+    tree.links.new(level.outputs[0], cover.inputs["Value"])
+    rock = socket.links[0].from_socket
+    tree.links.new(blend(tree, cover.outputs[0], rock, DUST), socket)
+
+
+def settle_dust(material, amount):
+    """Lay the wash's own dust on faces that look up, thinly on the rest."""
+    tree, shader = principled(material)
     socket = shader.inputs["Base Color"]
     if not socket.is_linked:
         return
@@ -204,6 +326,7 @@ def place(mesh, x, y, scale, turn, sink=0.12, tilt=(0, 0)):
 
 def talus(random, meshes, near, far):
     """Fallen rock along the foot of both walls, largest where it stopped first."""
+    fallen = []
     for side in (-1, 1):
         for _ in range(170):
             fall = random.random()
@@ -212,44 +335,131 @@ def talus(random, meshes, near, far):
             tilt = (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3))
             turn = random.uniform(0, math.tau)
             mesh = random.choice(meshes)
-            place(mesh, x, random.uniform(near, far), size, turn, 0.3, tilt)
+            y = random.uniform(near, far)
+            fallen.append(place(mesh, x, y, size, turn, 0.3, tilt))
+    return fallen
+
+
+def extent(mesh):
+    """The length, depth and height of a mesh."""
+    corners = [
+        [pick(vertex.co[axis] for vertex in mesh.vertices) for axis in range(3)]
+        for pick in (min, max)
+    ]
+    return Vector(corners[1]) - Vector(corners[0])
+
+
+def tier(random, faces, side, stand, lift, sizes, fallen):
+    """Run one storey of cliff down a side of the canyon.
+
+    `faces` pairs each scan with its extent. Neighbours overlap, so their open
+    ends stay hidden inside each other.
+    """
+    y = CANYON[0] + random.uniform(-30, 0)
+    while y < CANYON[1]:
+        mesh, size = random.choice(faces)
+        scale = random.uniform(*sizes)
+        length, depth = size.x * scale, size.y * scale
+        if random.random() >= fallen:
+            x = side * (stand + depth / 2 + random.uniform(-3, 3))
+            middle = y + length / 2
+            turn = -side * math.pi / 2 + random.uniform(-0.09, 0.09)
+            cliff = place(mesh, x, middle, scale, turn)
+            cliff.location.z = lift + random.uniform(-1, 1)
+        y += length * 0.86
 
 
 def walls(random):
-    cliffs = load("namaqualand_cliff_02", 0.45) + load("namaqualand_cliff_01", 0.45)
-    long, short = cliffs[0], cliffs[-1]
-    for side in (-1, 1):
-        facing = -side * math.pi / 2
-        for y in range(-40, 420, 24):
-            x = side * random.uniform(33, 41)
-            scale = random.uniform(1.7, 2.7)
-            place(long, x, y, scale, facing + random.uniform(-0.3, 0.3), BURIED)
+    """Two canyon walls that step back in tiers, and broken rock at their feet."""
+    scans = load("coastal_cliff_04") + load("coastal_cliff_02")
+    broken = load("namaqualand_cliff_02") + load("namaqualand_cliff_01")
+    for material in {slot for mesh in scans for slot in mesh.materials}:
+        bare_rock(material)
+    for material in {slot for mesh in scans + broken for slot in mesh.materials}:
+        settle_dust(material, 0.45)
+        strata(material)
+        hide_back(material)
+
+    faces = [(mesh, extent(mesh)) for mesh in scans]
+    for side, tiers in TIERS.items():
+        for stand, lift, sizes, fallen in tiers:
+            tier(random, faces, side, stand, lift, sizes, fallen)
+        for y in range(-40, 420, 34):
             place(
-                long,
-                side * random.uniform(62, 80),
-                y + 9,
-                random.uniform(3.4, 5.4),
-                facing + random.uniform(-0.4, 0.4),
-                1.0,
+                random.choice(broken),
+                side * random.uniform(27, 34),
+                y + random.uniform(-10, 10),
+                random.uniform(0.7, 1.5),
+                -side * math.pi / 2 + random.uniform(-0.4, 0.4),
+                # The bank falls away under the front of the scan.
+                BURIED + 1.1,
             )
-            if random.random() < 0.6:
-                place(
-                    short,
-                    side * random.uniform(20, 28),
-                    y + 6,
-                    random.uniform(0.6, 1.2),
-                    facing + random.uniform(-0.4, 0.4),
-                    BURIED,
-                )
+
+    long = broken[0]
     for x, y, scale in ((-60, 520, 9), (40, 600, 11), (120, 500, 8), (-150, 560, 10)):
-        place(long, x, y, scale, math.pi + random.uniform(-0.4, 0.4), BURIED)
+        place(long, x, y, scale, random.uniform(-0.4, 0.4), BURIED)
+
+
+def clear_path(rocks, path, room=8.0, low=0.8):
+    """Take away rocks that a banked wing could touch. Returns the rest."""
+    kept = []
+    for rock in rocks:
+        spot = rock.location.to_2d()
+        near = min((spot - point.to_2d()).length for point in path)
+        if rock.dimensions.z > low and near < room:
+            bpy.data.objects.remove(rock)
+        else:
+            kept.append(rock)
+    return kept
+
+
+def heap(center, reach, rings, spokes):
+    """The points of one pile of sand, ring by ring from its top."""
+    points = []
+    for ring in range(rings + 1):
+        out = ring / rings
+        for spoke in range(spokes):
+            turn = math.tau * spoke / spokes
+            tail = 1.45 + 0.75 * max(0.0, math.sin(turn))
+            radius = reach * out * tail
+            x = center.x + math.cos(turn) * radius
+            y = center.y + math.sin(turn) * radius
+
+            rise = 0.17 * reach * (1 - out**2) ** 1.5
+            rise *= 1 + 0.7 * noise.noise(Vector((x, y, 5)) * 1.3)
+            points.append((x, y, height(x, y) + rise - 0.05 * out))
+    return points
+
+
+def drifts(rocks, material, eye):
+    """Pile sand against the larger rocks near the lens, longer downwind."""
+    vertices, faces = [], []
+    rings, spokes = 7, 24
+    for rock in rocks:
+        reach = max(rock.dimensions) * 0.5
+        if reach < 0.3 or (rock.location - Vector(eye)).to_2d().length > 70:
+            continue
+
+        start = len(vertices)
+        vertices += heap(rock.location, reach, rings, spokes)
+        for ring in range(rings):
+            for spoke in range(spokes):
+                here = start + ring * spokes + spoke
+                after = start + ring * spokes + (spoke + 1) % spokes
+                faces.append((here, here + spokes, after + spokes, after))
+
+    mesh = bpy.data.meshes.new("Drifts")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(material)
+    mesh.shade_smooth()
+    bpy.context.collection.objects.link(bpy.data.objects.new("Drifts", mesh))
 
 
 def scatter(random, meshes, count, area, sizes, keep_clear=None, sink=0.05):
     """Drop scans at random, in clumps the way water and gravity leave them."""
     (west, east), (south, north) = area
-    placed = 0
-    while placed < count:
+    placed = []
+    while len(placed) < count:
         x = random.uniform(west, east)
         y = random.uniform(south, north)
         clump = 0.5 + 0.5 * noise.noise(Vector((x / 4, y / 4, 17)))
@@ -262,10 +472,9 @@ def scatter(random, meshes, count, area, sizes, keep_clear=None, sink=0.05):
             continue
         size = sizes[0] + (sizes[1] - sizes[0]) * random.random() ** 3
         tilt = (random.uniform(-0.15, 0.15), random.uniform(-0.15, 0.15))
-        place(
-            random.choice(meshes), x, y, size, random.uniform(0, math.tau), sink, tilt
-        )
-        placed += 1
+        turn = random.uniform(0, math.tau)
+        placed.append(place(random.choice(meshes), x, y, size, turn, sink, tilt))
+    return placed
 
 
 def foreground(boulders, shrubs, eye):
@@ -345,27 +554,34 @@ def air():
     box.data.materials.append(material)
 
 
-def desert(scene, eye):
-    """Build everything the camera at `eye` sees except the aircraft."""
+def desert(scene, eye, path):
+    """Build everything the camera at `eye` sees except the aircraft.
+
+    `path` is the points the aircraft flies through, which stay open.
+    """
     random = Random(11)
     material = sand()
     patch("Near ground", material, (eye[0], eye[1] + 22), 56, 0.14)
     patch("Far ground", material, (0, 260), 900, 3, 0.35)
-    walls(random)
+    walls(Random(2))
 
     boulders = [
         mesh
         for name in ("02", "03", "05")
         for mesh in load(f"namaqualand_boulder_{name}", 0.5)
     ]
-    talus(Random(5), boulders, eye[1] + 5, eye[1] + 150)
+    for boulder in {slot for mesh in boulders for slot in mesh.materials}:
+        bank_sand(boulder, 0.15, 0.5)
+    fallen = talus(Random(5), boulders, eye[1] + 5, eye[1] + 150)
     shrubs = load("shrub_04", 0.3)
     foreground(boulders, shrubs, eye)
 
     clear = (eye[0], eye[1], 2.4)
     wash = ((-20, 20), (eye[1] - 2, eye[1] + 130))
     near = ((eye[0] - 9, eye[0] + 9), (eye[1] + 0.8, eye[1] + 26))
-    scatter(random, boulders, 90, wash, (0.3, 1.5), (0, eye[1] + 14, 9), 0.2)
+    middle = (0, eye[1] + 14, 9)
+    fallen += scatter(random, boulders, 90, wash, (0.3, 1.5), middle, 0.2)
+    drifts(clear_path(fallen, path), material, eye)
     scatter(random, load("namaqualand_boulders_01", 0.5), 60, wash, (0.6, 1.8), clear)
     rocks = load("namaqualand_rocks_01", 0.75)
     stones = load("namaqualand_stones_01", 0.75)

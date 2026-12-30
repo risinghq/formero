@@ -13,6 +13,8 @@ AGENT = {"User-Agent": "formero-assets/1"}
 STORE = Path("dist/assets")
 
 MODELS = {
+    "coastal_cliff_02": "4k",
+    "coastal_cliff_04": "4k",
     "namaqualand_cliff_01": "1k",
     "namaqualand_cliff_02": "2k",
     "namaqualand_boulder_02": "1k",

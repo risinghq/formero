@@ -11,7 +11,7 @@ from random import Random
 
 import bpy
 from mathutils import Vector
-from shot.flight import FPS
+from shot.flight import EYE, FPS
 from shot.passes import use_light
 from shot.world import blend, height
 
@@ -356,12 +356,15 @@ def flash(scene, strike):
     """The fire's own light on the ground, the rocks and the aircraft."""
     light = bpy.data.lights.new("Blast light", "POINT")
     light.color = (1, 0.52, 0.2)
-    light.shadow_soft_size = 1.6
+    light.shadow_soft_size = 1.6 * strike.size
     lamp = bpy.data.objects.new("Blast light", light)
-    lamp.location = strike.place + Vector((0, 0, 1.5 * strike.size))
+    # Smoke swallows a lamp at the fire's heart. This one stands above the dust,
+    # on the side of the fire that the lens sees.
+    ahead = (Vector(EYE) - strike.place).to_2d().normalized() * 5 * strike.size
+    lamp.location = strike.place + Vector((*ahead, 6 * strike.size))
     lamp.visible_camera = False
-    # It stands inside the smoke and would light it as a white dome. Cycles
-    # ignores the light's own `volume_factor`.
+    # It would light the smoke as a white dome. Cycles ignores the light's own
+    # `volume_factor`.
     lamp.visible_volume_scatter = False
     scene.collection.objects.link(lamp)
     use_light(scene, lamp, "flash")

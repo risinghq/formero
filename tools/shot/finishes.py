@@ -90,13 +90,21 @@ class Paint:
         node.inputs["Distance"].default_value = distance
         return self.ramp(node.outputs["AO"], 0.85, 0.3)
 
-    def bump(self, height, distance, radius):
+    def raised(self, height, distance, normal):
         node = self.tree.nodes.new("ShaderNodeBump")
         node.inputs["Distance"].default_value = distance
         node.inputs["Strength"].default_value = 0.5
         self.tree.links.new(height, node.inputs["Height"])
-        self.tree.links.new(self.rounded(radius), node.inputs["Normal"])
-        self.set("Normal", node.outputs[0])
+        self.tree.links.new(normal, node.inputs["Normal"])
+        return node.outputs[0]
+
+    def bump(self, height, distance, radius, warble=0.0):
+        """Fine relief. `warble` bends flat sheet by so many metres, because no
+        real panel gives a straight reflection."""
+        normal = self.rounded(radius)
+        if warble:
+            normal = self.raised(self.noise(2.1, 1), warble, normal)
+        self.set("Normal", self.raised(height, distance, normal))
 
 
 def enamel(name, color, wear=1.0):
@@ -119,7 +127,7 @@ def enamel(name, color, wear=1.0):
     paint.set("Base Color", blend(paint.tree, bare, base, (0.2, 0.185, 0.17, 1)))
     paint.set("Metallic", bare)
     paint.set("Roughness", paint.ramp(paint.noise(7, 8), 0.3, 0.7, 0.24, 0.62))
-    paint.bump(paint.noise(55, 6), 0.0012, 0.006)
+    paint.bump(paint.noise(55, 6), 0.0012, 0.006, warble=0.05)
     return paint.material
 
 

@@ -34,6 +34,7 @@ class Look:
     vignette: float = 0.3
     printed: float = 0.0
     shimmer: float = 40
+    wrap: float = 0.3
 
 
 class Layer:
@@ -189,6 +190,18 @@ def heat_haze(look, scale):
     )
     soft = layer.blur(bent.outputs[0], 2.2 * scale)
     return layer.finish(layer.mix("MIX", bent.outputs[0], soft, heat))
+
+
+def light_wrap(look, scale):
+    """Let the light behind the subject spill round its edge."""
+    layer = Layer("Light wrap", ["Matte"])
+    matte = layer.source.outputs["Matte"]
+    behind = layer.mix(
+        "MULTIPLY", layer.image, BLACK, layer.math("MINIMUM", matte, 1.0)
+    )
+    spill = layer.blur(behind, 10 * scale)
+    inside = layer.math("MULTIPLY", matte, look.wrap, clamp=True)
+    return layer.finish(layer.mix("ADD", layer.image, spill, inside))
 
 
 def sun_flare(look, scale):
@@ -355,6 +368,7 @@ STACK = (
     density,
     fog,
     heat_haze,
+    light_wrap,
     sun_flare,
     lens_flare,
     highlights,
