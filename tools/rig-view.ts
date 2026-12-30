@@ -45,7 +45,9 @@ async function load(url: string): Promise<string[]> {
   const box = new Box3().setFromObject(model, true);
   const middle = box.getCenter(new Vector3());
   const size = box.getSize(new Vector3()).length();
-  camera.position.copy(middle).addScaledVector(new Vector3(-0.55, 0.22, 0.66), size);
+  camera.position
+    .copy(middle)
+    .addScaledVector(new Vector3(-0.55, 0.22, 0.66), size);
   camera.lookAt(middle);
   return file.animations.map((clip) => clip.name);
 }
