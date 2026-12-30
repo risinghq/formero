@@ -37,3 +37,25 @@ quality settings.
 The carrier lands on a level dry lake. Its lowest vertex sets the height
 during the roll. Keep the landing area clear of rocks. The contact test
 checks the footprint and the live and baked heights every half frame.
+
+## Finish the hero shot
+
+[hero.py](../tools/hero.py) builds a four-second pass of the Kestrel through a
+canyon of scanned rock. It renders only the frames you name. Export the
+aircraft and download the scans once, then render:
+
+```sh
+bun run smoke
+python tools/shot/assets.py
+blender -b --factory-startup --python tools/hero.py -- 54 66 --steps
+```
+
+Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`. The EXR
+keeps the sun and the sky apart, with distance and object masks.
+[comp.py](../tools/shot/comp.py) denoises each light, adds them, and applies
+the layers of `STACK` in order. Every layer is one node group: mute it in
+Blender to see the frame without it. `--steps` writes one still per layer.
+
+[assets.py](../tools/shot/assets.py) lists the scans, which come from
+[Poly Haven](https://polyhaven.com/license) under CC0. It checks each file
+against the published checksum and stores it in `dist/assets/`.
