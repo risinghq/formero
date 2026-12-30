@@ -17,7 +17,10 @@ CONTROLS = {
     "sweep": (0.0, 0, 1, "Wings: 1 is fully swept"),
     "canopy": (0.0, 0, 1, "Canopy: 1 is open"),
     "spin": (0.0, -1e4, 1e4, "Fan turns"),
-    "throttle": (0.6, 0, 1, "Burner brightness. A GLB keeps it still"),
+    "throttle": (0.3, 0, 1, "Thrust: opens the nozzles and lights the burners"),
+    "yaw": (0.0, -1, 1, "Nose toward +X: fins, nozzles and one engine harder"),
+    "pitch": (0.0, 0, 1, "Pull: the nozzles tip up"),
+    "bank": (0.0, -1, 1, "Roll toward +X: the flaps move against each other"),
 }
 
 
@@ -111,15 +114,15 @@ def add_motion(armature, item):
 
 
 def hang(armature, item):
-    """Move a joint's meshes to its bone, in the same place."""
+    """Move a joint's meshes and lights to its bone, in the same place."""
     bone = armature.data.bones[item.name]
     tip = bone.matrix_local @ Matrix.Translation((0, bone.length, 0))
-    for mesh in [child for child in item.children if child.type == "MESH"]:
-        mesh.parent = armature
-        mesh.parent_type = "BONE"
-        mesh.parent_bone = item.name
-        mesh.matrix_parent_inverse = tip.inverted()
-        mesh.location = item["at"]
+    for part in [child for child in item.children if child.type in ("MESH", "LIGHT")]:
+        part.parent = armature
+        part.parent_type = "BONE"
+        part.parent_bone = item.name
+        part.matrix_parent_inverse = tip.inverted()
+        part.location += Vector(item["at"])
 
 
 def rig(root):

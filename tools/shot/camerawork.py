@@ -21,7 +21,7 @@ def follow():
     lead = 2 / STIFFNESS
     step = 1 / FPS / STEPS
     aim = flight.route(-1.0)
-    speed = Vector((0, -flight.SPEED, 0))
+    speed = flight.velocity(-1.0)
     aims = {}
     for tick in range(-FPS * STEPS, (FRAMES + 2) * STEPS):
         if tick % STEPS == 0:

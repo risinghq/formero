@@ -1,8 +1,8 @@
-"""The Kestrel's flight past the lens, worked out from its own accelerations.
+"""The Kestrel's flight past the lens, worked out from the thrust that drives it.
 
-The pilot jinks right, then breaks hard left as the shells catch up. The path
-is the sum of those two pushes, and the bank is what each push needs, so the
-aircraft leans into a turn before it moves.
+The pilot jinks right, then breaks hard left as the shells catch up. Each push
+starts at the controls: the fins and nozzles deflect, the engines spool up, the
+nose swings and the wings bank. Only then do the speed and the path change.
 """
 
 from math import exp
@@ -14,37 +14,68 @@ FPS = 24
 FRAMES = 96
 EYE = Vector((3.2, 0, 0.62))
 
-SPEED = 33
 START, PASS = -8.5, -3.5
+AWAY, NEAR = 118, 10.75
 PASS_TIME = 3.25
 WEIGHT = 9.8
-LEAD = 0.1
+HARDEST = 11
 STEP = 1 / 96
-TIMES = np.arange(-1, 6, STEP)
+TIMES = np.arange(-1.5, 6, STEP)
+
+# How long before a push the controls, the nose and the bank show it, in seconds.
+STICK, NOSE, LEAD = 0.26, 0.18, 0.1
+
+# The engines hold speed at IDLE. Thrust above it adds BOOST m/s² per unit.
+IDLE, BOOST, SPOOL = 0.42, 17, 0.13
 
 
 def push(second):
     """Sideways acceleration in m/s², toward +X."""
     jink = 6 * np.exp(-(((second - 1.45) / 0.5) ** 2))
-    turn = 11 * np.exp(-(((second - 2.95) / 0.5) ** 2))
+    turn = HARDEST * np.exp(-(((second - 2.95) / 0.5) ** 2))
     return jink - turn
 
 
-def sideways():
-    """X over time, aimed to start and to pass the lens where the shot needs."""
-    drift = np.cumsum(np.cumsum(push(TIMES))) * STEP**2
-    first, last = np.interp((0, PASS_TIME), TIMES, drift)
-    pace = (PASS - START - (last - first)) / PASS_TIME
-    return drift - first + pace * TIMES + START
+def spool():
+    """Thrust over time, 0 to 1. It lags the throttle, as a turbine does."""
+    escape = np.clip((TIMES - 2.2) / 0.3, 0, 1)
+    wanted = np.maximum(0.3 + 0.7 * np.abs(push(TIMES + STICK)) / HARDEST, escape)
+    thrusts = np.empty_like(wanted)
+    level = wanted[0]
+    for index, target in enumerate(wanted):
+        level += (target - level) * STEP / SPOOL
+        thrusts[index] = level
+    return thrusts
 
 
-PATH = sideways()
+def aimed(drift, first, last):
+    """Add the steady pace that makes a drift start and pass where it should."""
+    begin, end = np.interp((0, PASS_TIME), TIMES, drift)
+    pace = (last - first - (end - begin)) / PASS_TIME
+    return drift - begin + pace * TIMES + first
+
+
+def travel(acceleration):
+    return np.cumsum(np.cumsum(acceleration)) * STEP**2
+
+
+THRUST = spool()
+SIDE = aimed(travel(push(TIMES)), START, PASS)
+AHEAD = aimed(-travel(BOOST * (THRUST - IDLE)), AWAY, NEAR)
+
+
+def thrust(second):
+    return float(np.interp(second, TIMES, THRUST))
 
 
 def route(second):
-    ahead = 118 - SPEED * second
+    ahead = float(np.interp(second, TIMES, AHEAD))
     rise = 3.9 + 0.03 * ahead
-    return Vector((np.interp(second, TIMES, PATH), EYE.y + ahead, rise))
+    return Vector((np.interp(second, TIMES, SIDE), EYE.y + ahead, rise))
+
+
+def velocity(second):
+    return (route(second + STEP) - route(second - STEP)) / (2 * STEP)
 
 
 def ease(start, end, second):
@@ -64,8 +95,10 @@ def rough(second, shocks):
 
 
 def attitude(second, shocks):
-    """Nose along the path, wings square to the pull the pilot feels."""
-    heading = route(second + STEP) - route(second - STEP)
+    """Nose swung into the push, wings square to the pull the pilot feels."""
+    heading = velocity(second)
+    swing = 0.13 * push(second + NOSE) / HARDEST
+    heading += Vector((swing * heading.length, 0, 0))
     pull = Vector((push(second + LEAD), 0, WEIGHT))
     level = heading.to_track_quat("-Y", "Z")
     up = level.inverted() @ pull
@@ -79,8 +112,22 @@ def attitude(second, shocks):
     return level @ bank @ buffet
 
 
+def stick(second, shocks):
+    """What the pilot does with the controls, ahead of each move."""
+    yaw = float(push(second + STICK)) / HARDEST
+    rolling = yaw - float(push(second)) / HARDEST
+    # The pilot also fights the bumps, so the surfaces are never still.
+    fight = [0.12 * rough(second, shocks) * sway(second, 5, 21 + n) for n in range(3)]
+    return {
+        "yaw": yaw + fight[0],
+        "pitch": abs(yaw) + fight[1],
+        "bank": max(-1.0, min(1.0, 1.6 * rolling)) + fight[2],
+        "throttle": thrust(second),
+    }
+
+
 def fly(root, controls, shocks):
-    """Key the aircraft, its fans, its burners and its wings."""
+    """Key the aircraft, its controls, its fans and its wings."""
     root.rotation_mode = "QUATERNION"
     for frame in range(-1, FRAMES + 2):
         second = frame / FPS
@@ -90,10 +137,10 @@ def fly(root, controls, shocks):
         root.keyframe_insert("location", frame=frame)
         root.keyframe_insert("rotation_quaternion", frame=frame)
 
-        surge = ease(2.0, 2.5, second)
+        moves = stick(second, shocks)
         # Faster than this, the shutter smears the blades into a plain disc.
-        controls["spin"] = second * 1.6
-        controls["throttle"] = 0.55 + 0.45 * surge
-        controls["sweep"] = 0.45 * ease(2.2, 3.4, second)
-        for name in ("spin", "throttle", "sweep"):
+        moves["spin"] = second * 1.6
+        moves["sweep"] = 0.45 * ease(2.2, 3.4, second)
+        for name, value in moves.items():
+            controls[name] = value
             controls.keyframe_insert(f'["{name}"]', frame=frame)

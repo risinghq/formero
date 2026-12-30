@@ -37,6 +37,8 @@ KESTREL_KEYS = {
     30: {"gear": 1, "canopy": 1, "flaps": 1, "spin": 0.3, "compress": 1, "roll": 0.2},
     40: {"sweep": 1, "steer": 1},
 }
+KESTREL_KEYS[0] |= {"throttle": 0.3, "yaw": 0, "pitch": 0, "bank": 0}
+KESTREL_KEYS[40] |= {"throttle": 1, "yaw": 1, "pitch": 1, "bank": 1}
 
 # Frame, then the stick's pitch, its roll and the trigger, in degrees.
 ARM_KEYS = {

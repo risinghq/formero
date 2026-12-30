@@ -34,11 +34,22 @@ LOOK = comp.Look(
 
 
 def aircraft(scene):
-    """Build the Kestrel, with its burners and lamps in their own light."""
-    root, controls = craft.kestrel()
+    """Build the Kestrel, with its flames and lamps in their own light.
+
+    What the flames throw on the scene is a second light, so the finish can
+    balance the two. The hot air shines in a third, which is only a mask.
+    """
+    root, controls = craft.kestrel(jets=True)
     for item in root.children_recursive:
-        if item.type == "MESH":
-            passes.use_light(scene, item, "engine")
+        if item.type not in ("MESH", "LIGHT"):
+            continue
+
+        light = "engine"
+        if item.name.startswith("Haze"):
+            light = "haze"
+        elif item.name.startswith("Jet light"):
+            light = "burner"
+        passes.use_light(scene, item, light)
     return root, controls
 
 
@@ -70,6 +81,8 @@ def stage():
     scene.render.use_motion_blur = True
     scene.render.motion_blur_shutter = 0.35
     scene.cycles.max_bounces = 6
+    # Both jets are nests of clear skins, and a ray may cross all of them.
+    scene.cycles.transparent_max_bounces = 32
     scene.cycles.volume_bounces = 1
     # Unbiased sampling leaves noise in thin smoke that the denoiser tears into
     # flakes. Steps this coarse still look the same as the finest.

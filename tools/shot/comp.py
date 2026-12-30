@@ -33,6 +33,7 @@ class Look:
     grain: float = 0.035
     vignette: float = 0.3
     printed: float = 0.0
+    shimmer: float = 40
 
 
 class Layer:
@@ -154,6 +155,40 @@ def fog(look, scale):
     mist = layer.math("POWER", layer.source.outputs["Mist"], 0.7)
     amount = layer.math("MULTIPLY", mist, look.fog, clamp=True)
     return layer.finish(layer.mix("MIX", layer.image, look.fog_color, amount))
+
+
+def heat_haze(look, scale):
+    """Shimmer and soften whatever is seen through the hot air of the jets."""
+    layer = Layer("Heat haze", ["Heat"])
+    heat = layer.ramp(layer.source.outputs["Heat"], 0.02, 0.9)
+    place = layer.node("CompositorNodeImageCoordinates", {"Image": layer.image})
+    drift = layer.node("CompositorNodeSceneTime").outputs["Frame"]
+
+    pushes = []
+    for seed in (0, 1):
+        noise = layer.node(
+            "ShaderNodeTexNoise",
+            {
+                "Vector": place.outputs["Pixel"],
+                "W": layer.math("ADD", layer.math("MULTIPLY", drift, 0.45), seed * 50),
+                "Scale": 0.018 / scale,
+                "Detail": 2.0,
+            },
+            noise_dimensions="4D",
+        )
+        swing = layer.math("SUBTRACT", noise.outputs[0], 0.5)
+        pushes.append(
+            layer.math(
+                "MULTIPLY", layer.math("MULTIPLY", swing, heat), look.shimmer * scale
+            )
+        )
+    push = layer.node("ShaderNodeCombineXYZ", {"X": pushes[0], "Y": pushes[1]})
+    bent = layer.node(
+        "CompositorNodeDisplace",
+        {"Image": layer.image, "Displacement": push.outputs[0]},
+    )
+    soft = layer.blur(bent.outputs[0], 2.2 * scale)
+    return layer.finish(layer.mix("MIX", bent.outputs[0], soft, heat))
 
 
 def sun_flare(look, scale):
@@ -319,6 +354,7 @@ STACK = (
     subject_exposure,
     density,
     fog,
+    heat_haze,
     sun_flare,
     lens_flare,
     highlights,
@@ -376,11 +412,14 @@ def build(scene, exr, look):
     passes = tree.nodes.new("CompositorNodeImage")
     passes.image = image
 
-    # The raw mist carries the render's sampling noise into the fog.
-    mist = tree.nodes.new("CompositorNodeDenoise")
-    mist.label = "Clean mist"
-    tree.links.new(passes.outputs["Mist"], mist.inputs["Image"])
-    signals = {"Mist": mist.outputs[0]}
+    # Raw masks would carry the render's sampling noise into the picture.
+    signals = {}
+    for name, source in (("Mist", "Mist"), ("Heat", "Combined_haze")):
+        if source in passes.outputs:
+            clean = tree.nodes.new("CompositorNodeDenoise")
+            clean.label = f"Clean {name.lower()}"
+            tree.links.new(passes.outputs[source], clean.inputs["Image"])
+            signals[name] = clean.outputs[0]
     if look.subject:
         signals["Matte"] = subject_matte(
             tree, image, scene.view_layers[0].name, look.subject

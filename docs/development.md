@@ -58,13 +58,15 @@ place, size and turn, so you can move a strike without baking again. The dust
 follows the flight path: bake `wake` again after you change it.
 
 [flight.py](../tools/shot/flight.py) works out the path and the bank from the
-sideways push the pilot asks for.
+sideways push the pilot asks for. The engines supply that push, so one thrust
+curve sets the speed, the throttle, the nozzles, the exhaust of
+[plume.py](../tools/shot/plume.py) and the dust.
 [camerawork.py](../tools/shot/camerawork.py) aims the camera late, as a person
 would, and shakes it when the sound of a strike arrives.
 
 Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`. The EXR
-keeps the sun, the sky, the engines, the fire and the light of the blasts apart,
-with distance and object masks. [comp.py](../tools/shot/comp.py) denoises each
+keeps the sun, the sky, the flames, the light the flames throw, the fire and the
+light of the blasts apart, with masks for distance, objects and hot air. [comp.py](../tools/shot/comp.py) denoises each
 light, sets its exposure and tint, adds them, and applies the layers of `STACK`
 in order. Every layer is one node group: mute it in Blender to see the frame
 without it. `--steps` writes one still per layer. `--finish` applies the layers
@@ -94,7 +96,8 @@ bun run rig
 ```
 
 The Kestrel has one bone, `Controls`, whose custom properties work the gear,
-doors, flaps, sweep, canopy, fans and burners. A part states its motion where
+doors, flaps, sweep, canopy, fans and throttle. `yaw`, `pitch` and `bank` turn
+the nozzles, the fins and the flaps the way the stick would. A part states its motion where
 [craft.py](../tools/shot/craft.py) or [gear.py](../tools/shot/gear.py) makes its
 joint, as an expression of those controls. [rig.py](../tools/shot/rig.py) turns
 the joints into bones. Every bone lies along its hinge or slide, so it turns

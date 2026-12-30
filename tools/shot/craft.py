@@ -12,7 +12,8 @@ import bpy
 import numpy as np
 from shot import gear
 from shot.finishes import aircraft
-from shot.rig import drive, joint, rig
+from shot.plume import exhaust
+from shot.rig import HINGE, drive, joint, rig
 from shot.surface import Shell, airfoil, body, divide, normals
 
 FUSELAGE = body(
@@ -88,6 +89,7 @@ FIN = airfoil(
         (1.7, 0.72, 1.3, 0, 0.03),
     ]
 )
+PETALS = 16
 # Where the fan turns along Y: close behind the lip, so a side view still sees it.
 FAN = -0.28
 # A wheel bay is (start u, end u, half width in v) on the belly.
@@ -359,16 +361,10 @@ def engine(random, airframe, finishes, side):
     inside_out(shell, DUCT, "slate", mirror)
     shell.clutter(NACELLE, (0.65, 0.95, 0.9, 0.98), 12, 0.12, mirror)
 
-    for petal in range(16):
-        start = petal / 16
-        shell.plate(
-            NOZZLE, (0, 1, start, start + 1 / 16), "heated", 0.022, 0.0, 0.03, mirror
-        )
-    inside_out(shell, NOZZLE, "heated", mirror)
-    shell.cap(NOZZLE, 0.3, -0.05, "burn", 1, mirror)
     # Without a bulkhead the burner shines forward and out of the plate gaps.
     shell.cap(NOZZLE, 0, -0.01, "structure", -1, mirror)
     shell.build(f"Nacelle{side}", pod, finishes)
+    outlet = nozzle(random, pod, finishes, side)
 
     fan = joint(
         f"Intake{side}", (side * 1.47, FAN, 0), pod, turn=f"{side * 360} * spin"
@@ -383,6 +379,46 @@ def engine(random, airframe, finishes, side):
         finishes,
         gear.Leg(name, (side * 1.47, 1.95, -0.28), 1.17, 0.3, -1),
     )
+    return outlet
+
+
+def burn(side):
+    """One engine's share of the thrust. The outer one pushes harder in a turn."""
+    return f"clamp(throttle - {side * 0.2} * yaw, 0, 1)"
+
+
+def nozzle(random, pod, finishes, side):
+    """Petals that open with thrust, on a ring that points the jet.
+
+    Returns the joint at the outlet, where the exhaust begins.
+    """
+    mirror = side < 0
+    middle = (side * 1.47, 3.6, 0)
+    tip = joint(f"Nozzle tip{side}", middle, pod, (HINGE, 0, 0), "11 * pitch")
+    ring = joint(f"Nozzle{side}", middle, tip, (0, 0, HINGE), "-13 * yaw")
+
+    throat = Shell(random)
+    throat.cap(NOZZLE, 0.3, -0.05, f"burn{side}", 1, mirror)
+    throat.build(f"Throat{side}", ring, finishes)
+
+    def lining(u, v):
+        return NOZZLE(u, 1 - np.asarray(v))
+
+    for index in range(PETALS):
+        start, end = index / PETALS, (index + 1) / PETALS
+        root = NOZZLE(np.array(0.0), np.array((start + end) / 2)) * (side, 1, 1)
+        out = (root - np.array(middle)) / np.linalg.norm(root - np.array(middle))
+        hinge = (-out[2] * HINGE, 0, out[0] * HINGE)
+        turn = f"-9 * smoothstep(0.3, 1, {burn(side)})"
+        pivot = joint(f"Petal{side}.{index}", root, ring, hinge, turn)
+
+        petal = Shell(random)
+        petal.plate(NOZZLE, (0, 1, start, end), "heated", 0.022, 0, 0.03, mirror)
+        # Each lining runs under its neighbours, so an open nozzle has no gaps.
+        under = (0, 1, 1 - end - 0.02, 1 - start + 0.02)
+        petal.plate(lining, under, "heated", 0, 0.012 + 0.003 * (index % 2), 0, mirror)
+        petal.build(f"Petal plate{side}.{index}", pivot, finishes)
+    return joint(f"Outlet{side}", (side * 1.47, 4.4, 0), ring)
 
 
 def inside_out(shell, surface, finish, mirror):
@@ -472,7 +508,7 @@ def wing(random, airframe, finishes, side):
         (side * 3.3, 1.75, 0.09),
         pivot,
         (0.3, side * 0.035, side * 0.002),
-        "-35 * flaps",
+        f"-35 * flaps + {side * 20} * bank",
     )
     flap = Shell(random)
     # Motion blur spreads the sky in a wider seam into a pale square.
@@ -484,7 +520,8 @@ def wing(random, airframe, finishes, side):
 
 def fin(random, airframe, finishes, side):
     mirror = side < 0
-    pivot = joint(f"Fin{side}", (side * 1.5, 2.75, 0.62), airframe)
+    lean = (side * HINGE * math.cos(FIN_LEAN), 0, HINGE * math.sin(FIN_LEAN))
+    pivot = joint(f"Fin{side}", FIN_ROOT * (side, 1, 1), airframe, lean, "-10 * yaw")
     shell = Shell(random)
     core(shell, tilted_fin, mirror)
 
@@ -507,20 +544,33 @@ def fin(random, airframe, finishes, side):
     shell.build(f"Fin plate{side}", pivot, finishes)
 
 
-def kestrel():
-    """Build and rig the aircraft. Returns its root and its controls."""
+def kestrel(jets=False):
+    """Build and rig the aircraft. Returns its root and its controls.
+
+    `jets` adds the exhaust, which only Cycles can draw.
+    """
     finishes = aircraft()
+    for side in (1, -1):
+        finishes[f"burn{side}"] = finishes["burn"].copy()
+
     random = Random(7)
     root = joint("Kestrel", (0, 0, 0))
     airframe = hull(random, root, finishes)
+    lighters = []
     for side in (1, -1):
         # Both sides draw the same plates, so the seams mirror.
-        engine(Random(21), airframe, finishes, side)
+        outlet = engine(Random(21), airframe, finishes, side)
         wing(Random(33), airframe, finishes, side)
         fin(Random(45), airframe, finishes, side)
+        if jets:
+            lighters.append(exhaust(outlet, side, burn(side)))
 
     controls = rig(root)
-    burn = finishes["burn"].node_tree
+    armature = controls.id_data
     emission = 'nodes["Principled BSDF"].inputs["Emission Strength"].default_value'
-    drive(burn, emission, -1, controls.id_data, "46 * throttle")
+    for side in (1, -1):
+        throat = finishes[f"burn{side}"].node_tree
+        drive(throat, emission, -1, armature, f"46 * {burn(side)}")
+    for ignite in lighters:
+        ignite(armature)
     return root, controls
