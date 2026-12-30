@@ -21,6 +21,9 @@ SIZE = Vector((30, 30, 22))
 VOXEL = 0.22
 PUFFS = 9
 GRAVITY = Vector((0, 0, -9.8))
+# How far a puff settles, as a part of its box, and the frames it takes.
+SETTLE = 0.24
+SETTLED = 22
 DUST = (0.8, 0.62, 0.46, 1)
 EARTH = (0.6, 0.43, 0.3, 1)
 
@@ -333,6 +336,13 @@ def copy_cloud(holder):
     return twin
 
 
+def settle(puff, first):
+    """Sink a puff as it ages. Its smoke rises and would leave a hollow below."""
+    puff.keyframe_insert("location", index=2, frame=first + 6)
+    puff.location.z -= SETTLE * SIZE.z * puff.scale.z
+    puff.keyframe_insert("location", index=2, frame=first + SETTLED)
+
+
 def skirt(hit):
     """The dust that the shock rolls outward: small strikes round the large one.
 
@@ -350,6 +360,7 @@ def skirt(hit):
         puff.location = (x, y, height(x, y))
         puff.scale = Vector((1.25, 1.25, 1)) * random.uniform(0.28, 0.5) * hit.size
         puff.rotation_euler.z = random.uniform(0, 2 * pi)
+        settle(puff, hit.frame)
 
 
 def flash(scene, strike):
@@ -399,7 +410,7 @@ def fling(random, scene, strike, rocks, count):
     for _ in range(count):
         rock = bpy.data.objects.new("Thrown rock", random.choice(rocks))
         scene.collection.objects.link(rock)
-        rock.scale = [random.uniform(0.12, 0.6) * strike.size] * 3
+        rock.scale = [(0.05 + 0.65 * random.random() ** 3) * strike.size] * 3
         turn, lean = random.uniform(0, 2 * pi), random.uniform(0.1, 1.1)
         speed = Vector((cos(turn) * lean, sin(turn) * lean, 1)).normalized()
         speed *= random.uniform(8, 25) * strike.size**0.5
@@ -430,4 +441,4 @@ def strike(random, scene, hit, rocks):
     use_light(scene, holder.children[0], "fire")
     skirt(hit)
     flash(scene, hit)
-    fling(random, scene, hit, rocks, 90)
+    fling(random, scene, hit, rocks, 200)

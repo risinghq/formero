@@ -12,8 +12,8 @@ from shot.rig import drive
 SEGMENTS = 48
 
 # Rows of (metres behind the nozzle, radius) at full thrust.
-FLAME = [(0, 0.4), (0.3, 0.41), (0.9, 0.37), (1.7, 0.28), (2.6, 0.15), (3.4, 0.02)]
-CORE = [(0, 0.3), (0.4, 0.27), (1.0, 0.18), (1.7, 0.08), (2.2, 0.01)]
+FLAME = [(0, 0.66), (0.4, 0.62), (1.1, 0.5), (2.0, 0.36), (3.2, 0.18), (4.4, 0.02)]
+CORE = [(0, 0.42), (0.5, 0.36), (1.2, 0.24), (2.1, 0.11), (2.9, 0.01)]
 HAZE = [(0, 0.45), (1.5, 0.6), (4, 0.95), (7, 1.3), (10, 1.6)]
 KNOTS = 5
 
@@ -94,7 +94,7 @@ class Gas:
     def streaks(self, low):
         """Turbulence drawn out along the jet, from `low` to one."""
         mapping = self.tree.nodes.new("ShaderNodeMapping")
-        mapping.inputs["Scale"].default_value = (5, 1.3, 5)
+        mapping.inputs["Scale"].default_value = (4, 0.45, 4)
         self.tree.links.new(self.place, mapping.inputs["Vector"])
         noise = self.tree.nodes.new("ShaderNodeTexNoise")
         noise.name = "Streaks"
@@ -137,17 +137,17 @@ def skins(side):
     """
     flame = Gas(f"Flame{side}")
     flame.shine(
-        (1, 0.17, 0.025, 1),
+        (1, 0.3, 0.035, 1),
         flame.facing(2.6),
-        flame.along(3.4, 1.4),
-        flame.streaks(0.2),
+        flame.along(4.4, 1.6),
+        flame.streaks(0.5),
     )
     core = Gas(f"Core{side}")
     core.shine(
-        (1, 0.42, 0.12, 1), core.facing(2.4), core.along(2.2, 1.3), core.streaks(0.5)
+        (1, 0.55, 0.13, 1), core.facing(2.4), core.along(2.9, 1.3), core.streaks(0.7)
     )
     knots = Gas(f"Diamonds{side}")
-    knots.shine((1, 0.66, 0.36, 1), knots.facing(3.2), knots.along(3.0, 1.4))
+    knots.shine((1, 0.76, 0.36, 1), knots.facing(3.2), knots.along(3.0, 1.4))
     haze = Gas(f"Haze{side}")
     haze.shine((1, 1, 1, 1), haze.facing(1.0), haze.along(10, 1.0))
     return (

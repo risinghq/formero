@@ -117,7 +117,7 @@ def enamel(name, color, wear=1.0):
 
     streaks = paint.ramp(paint.noise(9, 4, (1, 0.07, 1)), 0.52, 0.74)
     soot = paint.math("MULTIPLY", streaks, 0.35 * wear)
-    soot = paint.math("ADD", soot, paint.math("MULTIPLY", paint.recesses(0.07), 0.7))
+    soot = paint.math("ADD", soot, paint.math("MULTIPLY", paint.recesses(0.03), 0.45))
     base = blend(paint.tree, soot, base, (0.035, 0.026, 0.02, 1))
 
     flakes = paint.ramp(paint.noise(26, 8), 0.5, 0.56)

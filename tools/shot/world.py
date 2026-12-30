@@ -602,7 +602,9 @@ def desert(scene, eye, path):
     scatter(random, stones, 1300, near, (0.4, 1.6), None, 0.03)
     scatter(random, stones, 5000, near, (0.1, 0.4), None, 0.02)
     scatter(random, shrubs, 130, wash, (0.6, 1.6), clear, 0.02)
-    scatter(random, load("dry_branches_medium_01"), 26, near, (0.5, 1.0), clear, 0.02)
+    # The scan is wet bark. Dust past one bleaches its sides as well as its top.
+    twigs = load("dry_branches_medium_01", dust=1.6)
+    scatter(random, twigs, 26, near, (0.5, 1.0), clear, 0.02)
     lights(scene)
     shade(random, eye)
     air()
