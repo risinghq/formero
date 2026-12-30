@@ -1,9 +1,9 @@
+import { glb } from "@risinghq/ui/space";
 import { crosswind, duration } from "../scene/crosswind";
 import { bake } from "../scene/timeline";
 import { desert, lakeFloor, track, sand, tileOffsets } from "../scene/desert";
 import * as T from "three";
 import { kestrel } from "../models/kestrel";
-import { binary } from "../models/parts";
 import { viewport } from "../scene/studio";
 
 function element(id: string) {
@@ -45,6 +45,7 @@ export function workshop(
   const sky = new T.Color("#dbc1ab");
 
   let model = aircraft();
+  let fighter: ReturnType<typeof aircraft>;
   let film: ReturnType<typeof crosswind>;
   const movie = input("movie");
   let mixer: T.AnimationMixer;
@@ -92,9 +93,13 @@ export function workshop(
 
   function inspect() {
     const groups = ["Engine", "Sweep", "Fin"];
+    for (const { root } of [model, fighter])
+      root.traverse((node) => {
+        if (node instanceof T.Mesh)
+          node.material.wireframe = input("edges").checked;
+      });
+
     model.root.traverse((node) => {
-      if (node instanceof T.Mesh)
-        node.material.wireframe = input("edges").checked;
       const index = groups.findIndex((name) => node.name.startsWith(name));
       if (index >= 0) node.visible = index < stage.selectedIndex;
     });
@@ -102,12 +107,13 @@ export function workshop(
   }
 
   function install() {
-    const copy = model.root.clone();
-    film = crosswind(copy);
+    // The clip finds parts by uuid, so the film needs an aircraft, not a clone.
+    fighter = aircraft();
+    film = crosswind(fighter.root);
     scene.add(model.root, film.root);
     mixer = new T.AnimationMixer(model.root);
     mixer.clipAction(model.clip).play();
-    mixer.clipAction(model.clip, copy).play();
+    mixer.clipAction(fighter.clip, fighter.root).play();
     inspect();
   }
 
@@ -199,11 +205,11 @@ export function workshop(
           sequence.root.add(ground);
         }
 
-        download(await binary(sequence.root, [clip]), "glb");
+        download(await glb(sequence.root, [clip]), "glb");
         release(sequence.root);
         return;
       }
-      download(await binary(asset.root, [asset.clip]), "glb");
+      download(await glb(asset.root, [asset.clip]), "glb");
     } finally {
       release(asset.root);
       inspect();

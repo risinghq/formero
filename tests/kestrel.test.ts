@@ -1,18 +1,8 @@
 import { expect, test } from "bun:test";
 import { AnimationMixer, Box3, Mesh, Vector3 } from "three";
 import { kestrel } from "../src/models/kestrel";
-import { hull } from "../src/models/parts";
 
 const design = { span: 1, sweep: 32, color: "#ee521c" };
-
-test("a reversed hull station cannot fold the skin over itself", () => {
-  expect(() =>
-    hull([
-      [1, 1, 1, 0],
-      [0, 1, 1, 0],
-    ]),
-  ).toThrow();
-});
 
 test("sweeping brings the tips aft and inboard with both hinges fixed", () => {
   const { root, clip } = kestrel(design);

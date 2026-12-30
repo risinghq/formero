@@ -1,8 +1,8 @@
+import { glb } from "@risinghq/ui/space";
 import type { State, loft } from "../models/shape";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { binary } from "../models/parts";
 
 function geometry({ vertices, faces }: ReturnType<typeof loft>) {
   const positions = vertices.flat();
@@ -80,7 +80,7 @@ export function studio(host: HTMLElement) {
   async function exportGLB() {
     const asset = new T.Mesh(model.geometry, model.material.clone());
     asset.material.wireframe = false;
-    return binary(asset);
+    return glb(asset);
   }
   return { update, exportGLB };
 }

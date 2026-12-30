@@ -4,6 +4,7 @@
     "noEmit": true,
     "target": "ES2023",
     "module": "Preserve",
+    "allowImportingTsExtensions": true,
     "types": ["bun"],
     "skipLibCheck": true
   },

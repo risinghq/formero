@@ -1,6 +1,7 @@
-import { clad } from "./skin";
+import { hull } from "@risinghq/ui/space";
 import * as T from "three";
-import { joint, part, hull, box } from "./parts";
+import { box, joint, part } from "./parts";
+import { clad } from "./skin";
 
 const steel = new T.MeshStandardMaterial({
   color: 0x303948,

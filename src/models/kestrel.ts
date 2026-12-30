@@ -1,6 +1,9 @@
-import { clad } from "./skin";
+import { clip, hull, plate, slide, turn } from "@risinghq/ui/space";
 import * as T from "three";
-import { box, hull, joint, part, plate, turn } from "./parts";
+import { box, joint, part } from "./parts";
+import { clad } from "./skin";
+
+const plateBevel = 0.018;
 
 function finish(
   color: string,
@@ -214,6 +217,7 @@ function wing(parent: T.Group, side: Side, paint: Paint, span: number) {
         [-0.23, -1.24],
       ],
       0.19,
+      plateBevel,
     ),
     graphite,
   );
@@ -228,6 +232,7 @@ function wing(parent: T.Group, side: Side, paint: Paint, span: number) {
         [0.16, -1.09],
       ],
       0.06,
+      plateBevel,
     ),
     ceramic,
     [0, 0.136, 0],
@@ -257,6 +262,7 @@ function wing(parent: T.Group, side: Side, paint: Paint, span: number) {
         [2.99, -1.19],
       ],
       0.045,
+      plateBevel,
     ),
     paint,
     [0, 0.13, 0],
@@ -294,6 +300,7 @@ function rudder(body: T.Group, side: Side, paint: Paint) {
         [0, -0.47],
       ],
       0.1,
+      plateBevel,
     ),
     ceramic,
   );
@@ -307,6 +314,7 @@ function rudder(body: T.Group, side: Side, paint: Paint) {
         [side * 0.99, -0.92],
       ],
       0.12,
+      plateBevel,
     ),
     paint,
   );
@@ -360,13 +368,16 @@ export function kestrel({ span, sweep, color }: Aircraft) {
     ]),
   );
   tracks.push(
-    new T.VectorKeyframeTrack(
-      "Airframe.position",
-      [0, 1, 3, 5, 7, 8],
-      [0, 0, 0, 0, 0.08, 0, 0, 0.47, 0, 0, 0.29, 0, 0, 0.08, 0, 0, 0, 0],
-    ),
+    slide(body, [
+      [0, [0, 0, 0]],
+      [1, [0, 0.08, 0]],
+      [3, [0, 0.47, 0]],
+      [5, [0, 0.29, 0]],
+      [7, [0, 0.08, 0]],
+      [8, [0, 0, 0]],
+    ]),
   );
-  const clip = new T.AnimationClip("Flyby", 8, tracks);
+
   // Each preview owns its materials. Wireframe edits must stay out of exports.
   const finishes = new Map<Paint, Paint>();
   root.traverse((node) => {
@@ -378,5 +389,5 @@ export function kestrel({ span, sweep, color }: Aircraft) {
     node.castShadow = true;
     node.receiveShadow = true;
   });
-  return { root, clip };
+  return { root, clip: clip("Flyby", tracks) };
 }

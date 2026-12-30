@@ -2,8 +2,9 @@
 
 [Workshop](../src/editor/workshop.ts) reads paint, span and sweep from the
 [editor](../src/editor/editor.html). [Kestrel](../src/models/kestrel.ts)
-uses the [modeling primitives](../src/models/parts.ts) to place parts at
-named joints. Its clip turns the joints in local space.
+shapes its hulls and plates with `@risinghq/ui/space` and places them at
+[named joints](../src/models/parts.ts). Its clip turns the joints in local
+space and plays only on the model it was made with, not on a clone.
 
 [Crosswind](../src/scene/crosswind.ts) moves that assembly and the
 [carrier](../src/models/carrier.ts) in metres with Y up. Each sample sets
