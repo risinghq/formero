@@ -41,11 +41,10 @@ checks the footprint and the live and baked heights every half frame.
 ## Finish the hero shot
 
 [hero.py](../tools/hero.py) builds a four-second pass of the Kestrel through a
-canyon of scanned rock. It renders only the frames you name. Export the
-aircraft and download the scans once, then render:
+canyon of scanned rock. It renders only the frames you name. Download the scans
+once, then render:
 
 ```sh
-bun run smoke
 python tools/shot/assets.py
 blender -b --factory-startup --python tools/hero.py -- 54 66 --steps
 ```
@@ -55,6 +54,13 @@ keeps the sun and the sky apart, with distance and object masks.
 [comp.py](../tools/shot/comp.py) denoises each light, adds them, and applies
 the layers of `STACK` in order. Every layer is one node group: mute it in
 Blender to see the frame without it. `--steps` writes one still per layer.
+`--finish` applies the layers again to frames you already rendered.
+
+The film Kestrel is a denser aircraft than the web model, with the same outline
+and joint names. [craft.py](../tools/shot/craft.py) describes each part as a
+curved surface, and [surface.py](../tools/shot/surface.py) dresses it with
+plates, rivets and machinery. [finishes.py](../tools/shot/finishes.py) paints
+the wear.
 
 [assets.py](../tools/shot/assets.py) lists the scans, which come from
 [Poly Haven](https://polyhaven.com/license) under CC0. It checks each file

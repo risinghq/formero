@@ -1,0 +1,471 @@
+"""Build the film Kestrel: nose toward -Y, Z up, metres.
+
+It keeps the outline and joints of the web model and adds what a close camera
+needs: armour in separate plates, machinery below it, and worn finishes.
+"""
+
+import math
+from itertools import pairwise
+from random import Random
+
+import bpy
+import numpy as np
+from shot.finishes import aircraft
+from shot.surface import Shell, airfoil, body, divide, normals
+
+FUSELAGE = body(
+    [
+        (-4.45, 0.16, 0.12, -0.24, 2.2),
+        (-4.0, 0.52, 0.36, -0.2, 2.4),
+        (-3.0, 1.0, 0.66, -0.12, 2.8),
+        (-1.6, 1.34, 1.0, -0.04, 3.2),
+        (0.2, 1.56, 1.24, 0.0, 3.4),
+        (2.2, 1.6, 1.12, 0.02, 3.4),
+        (3.9, 1.2, 0.66, 0.06, 3.0),
+    ]
+)
+CANOPY = body(
+    [
+        (-2.75, 0.3, 0.1, 0.27, 2.2),
+        (-2.1, 0.72, 0.62, 0.36, 2.2),
+        (-1.1, 0.98, 1.06, 0.5, 2.3),
+        (-0.2, 1.0, 1.12, 0.55, 2.4),
+        (0.75, 0.84, 0.86, 0.55, 2.6),
+    ]
+)
+SPINE = body(
+    [
+        (0.5, 0.86, 0.66, 0.6, 3.0),
+        (1.6, 0.8, 0.66, 0.52, 3.0),
+        (3.0, 0.52, 0.46, 0.36, 2.8),
+        (4.1, 0.26, 0.22, 0.24, 2.4),
+    ]
+)
+NACELLE = body(
+    [
+        (-0.62, 1.16, 1.16, 0.0, 2.0),
+        (-0.3, 1.24, 1.26, 0.0, 2.4),
+        (0.6, 1.32, 1.4, 0.0, 3.2),
+        (2.0, 1.28, 1.34, 0.0, 3.2),
+        (3.2, 1.12, 1.14, 0.0, 2.6),
+        (3.75, 1.0, 1.0, 0.0, 2.0),
+    ],
+    1.47,
+)
+DUCT = body(
+    [
+        (-0.63, 1.1, 1.1, 0.0, 2.0),
+        (-0.45, 1.0, 1.0, 0.0, 2.0),
+        (0.1, 0.98, 0.98, 0.0, 2.0),
+    ],
+    1.47,
+)
+NOZZLE = body(
+    [
+        (3.6, 0.96, 0.96, 0.0, 2.0),
+        (4.0, 0.9, 0.9, 0.0, 2.0),
+        (4.45, 0.68, 0.68, 0.0, 2.0),
+    ],
+    1.47,
+)
+WING = airfoil(
+    [
+        (1.9, 0.0, 1.62, 0.08, 0.17),
+        (3.0, 0.42, 1.72, 0.09, 0.13),
+        (4.4, 0.98, 1.88, 0.1, 0.09),
+        (5.5, 1.44, 2.06, 0.11, 0.05),
+    ]
+)
+FLAP = airfoil(
+    [(2.05, 1.6, 2.14, 0.08, 0.05), (4.7, 1.91, 2.3, 0.1, 0.03)],
+)
+FIN = airfoil(
+    [
+        (0.0, -1.2, 0.72, 0.0, 0.1),
+        (0.8, -0.2, 0.98, 0.0, 0.07),
+        (1.7, 0.72, 1.3, 0, 0.03),
+    ]
+)
+FIN_ROOT = np.array([1.5, 2.75, 0.62])
+FIN_LEAN = math.radians(62)
+
+
+def joint(name, at, parent=None):
+    """An empty at a pivot. `at` is measured from the craft's own origin."""
+    pivot = bpy.data.objects.new(name, None)
+    pivot.empty_display_size = 0.3
+    pivot["at"] = at
+    if parent:
+        pivot.parent = parent
+        pivot.location = [a - b for a, b in zip(at, parent["at"], strict=True)]
+    bpy.context.scene.collection.objects.link(pivot)
+    return pivot
+
+
+def tilted_fin(u, v):
+    """The fin lies flat as an airfoil, then stands up on the engine."""
+    flat = FIN(u, v)
+    x, z = flat[..., 0], flat[..., 2]
+    lean_x = x * math.cos(FIN_LEAN) - z * math.sin(FIN_LEAN)
+    lean_z = x * math.sin(FIN_LEAN) + z * math.cos(FIN_LEAN)
+    return np.stack([lean_x, flat[..., 1], lean_z], axis=-1) + FIN_ROOT
+
+
+def core(shell, surface, mirror=False):
+    """The dark structure seen through the gaps between plates."""
+    shell.plate(surface, (0, 1, 0, 1), "structure", 0, -0.045, 0, mirror)
+
+
+def armour(shell, surface, areas, sizes, finish, sides=(False,)):
+    """Plate the areas. `finish` picks a material name from a plate's area."""
+    random = shell.random
+    for area in areas:
+        for plate in divide(random, surface, area, *sizes):
+            kind = random.random()
+            for mirror in sides:
+                if kind < 0.035:
+                    shell.clutter(surface, plate, 9, 0.05, mirror)
+                    continue
+                if kind < 0.085:
+                    louvers(shell, surface, plate, mirror)
+                    continue
+                lift = 0.014 if kind > 0.9 else 0.004 * random.random()
+                shell.plate(surface, plate, finish(plate), lift=lift, mirror=mirror)
+                shell.rivets(surface, plate, lift, mirror)
+
+
+def louvers(shell, surface, area, mirror):
+    u0, u1, v0, v1 = area
+    edges = np.linspace(u0, u1, 8)
+    for start, end in pairwise(edges):
+        shell.plate(surface, (start, end, v0, v1), "steel", 0.024, -0.012, 0.03, mirror)
+
+
+def flat_text(name, words, height):
+    """Words as a flat mesh, starting at the origin."""
+    curve = bpy.data.curves.new(name, "FONT")
+    curve.body = words
+    curve.size = height
+    curve.fill_mode = "FRONT"
+
+    draft = bpy.data.objects.new(name, curve)
+    bpy.context.scene.collection.objects.link(draft)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(draft.evaluated_get(depsgraph))
+    bpy.data.objects.remove(draft)
+    return mesh
+
+
+def wrap(surface, corner, flat, mirror):
+    """Lay flat points, in metres, on a surface from its (u, v) corner."""
+    u, v = corner
+    step = 1e-3
+    here = surface(np.array(u), np.array(v))
+    metre_u = step / np.linalg.norm(surface(np.array(u + step), np.array(v)) - here)
+    metre_v = step / np.linalg.norm(surface(np.array(u), np.array(v + step)) - here)
+
+    way = -1 if mirror else 1
+    at_u = u + way * flat[:, 0] * metre_u
+    at_v = v + flat[:, 1] * metre_v
+    points = surface(at_u, at_v) + normals(surface, at_u, at_v) * 0.02
+    return points * (way, 1, 1)
+
+
+def lettering(name, words, surface, corner, height, joint, finish, mirror=False):
+    """Stencil words on a surface. `corner` is the (u, v) where they start."""
+    mesh = flat_text(name, words, height)
+    flat = np.array([vertex.co[:2] for vertex in mesh.vertices])
+    points = wrap(surface, corner, flat, mirror) - np.array(joint["at"])
+    mesh.vertices.foreach_set("co", points.ravel())
+    mesh.materials.clear()
+    mesh.materials.append(finish)
+
+    item = bpy.data.objects.new(name, mesh)
+    item.parent = joint
+    bpy.context.scene.collection.objects.link(item)
+
+
+def hull(random, root, finishes):
+    airframe = joint("Airframe", (0, 0, 0), root)
+    shell = Shell(random)
+    both = (False, True)
+
+    core(shell, FUSELAGE)
+    shell.cap(FUSELAGE, 1, -0.045, "structure", 1)
+    shell.cap(FUSELAGE, 0, 0, "steel", -1)
+
+    def colour(area):
+        u, v = (area[0] + area[1]) / 2, (area[2] + area[3]) / 2
+        under_glass = 0.23 < u < 0.6 and v > 0.4
+        if v < 0.13 or under_glass:
+            return "slate"
+        return "accent" if 0.1 < u < 0.155 else "armour"
+
+    bands = [
+        (u0, u1, v0, v1)
+        for u0, u1 in ((0, 0.1), (0.1, 0.155), (0.155, 0.55), (0.55, 1))
+        for v0, v1 in ((0, 0.13), (0.13, 0.3), (0.3, 0.4), (0.4, 0.5))
+    ]
+    armour(shell, FUSELAGE, bands, (1.5, 0.24), colour, both)
+
+    core(shell, SPINE)
+    shell.cap(SPINE, 0, -0.045, "structure", -1)
+    shell.cap(SPINE, 1, -0.045, "structure", 1)
+    armour(shell, SPINE, [(0, 1, 0.22, 0.42)], (0.7, 0.16), lambda _: "armour", both)
+    louvers(shell, SPINE, (0.08, 0.36, 0.42, 0.58), False)
+    louvers(shell, SPINE, (0.42, 0.7, 0.42, 0.58), False)
+    shell.clutter(SPINE, (0.7, 1, 0.42, 0.58), 14, 0.11)
+
+    machinery(shell, both)
+    shell.build("Hull", airframe, finishes)
+    cockpit(random, airframe, finishes)
+    lettering(
+        "Number", "K-07", FUSELAGE, (0.27, 0.235), 0.34, airframe, finishes["stencil"]
+    )
+    lettering(
+        "Number left",
+        "K-07",
+        FUSELAGE,
+        (0.355, 0.235),
+        0.34,
+        airframe,
+        finishes["stencil"],
+        True,
+    )
+    return airframe
+
+
+def machinery(shell, sides):
+    """Pipes, probes and guns that break the smooth outline."""
+    for mirror in sides:
+        for offset in (0.0, 0.035, 0.07):
+            path = [
+                FUSELAGE(np.array(u), np.array(0.36 + offset))
+                + normals(FUSELAGE, np.array(u), np.array(0.36 + offset)) * 0.03
+                for u in (0.5, 0.58, 0.68, 0.8, 0.95)
+            ]
+            shell.pipe(path, 0.018, "steel" if offset else "heated", mirror)
+        gun = [(0.52, y, -0.3) for y in (-1.9, -2.6, -3.1, -3.55)]
+        shell.pipe(gun, 0.042, "structure", mirror)
+        shell.pipe(
+            [(0.52, y, -0.3) for y in (-3.5, -3.65, -3.8)], 0.056, "heated", mirror
+        )
+        shell.pipe(
+            [(0.52, y, -0.3) for y in (-1.2, -1.6, -2.1)], 0.095, "slate", mirror
+        )
+        shell.block(FUSELAGE, 0.09, 0.27, (0.26, 0.05, 0.02), "lamp", 0.0, mirror)
+        for u in (0.3, 0.42, 0.72, 0.86):
+            shell.block(FUSELAGE, u, 0.33, (0.22, 0.1, 0.045), "slate", 0.0, mirror)
+    shell.pipe([(0.13, y, -0.2) for y in (-4.3, -4.7, -5.15)], 0.012, "steel")
+    shell.pipe([(0, 1.9, 0.8), (0, 2.02, 1.05), (0, 2.18, 1.34)], 0.011, "structure")
+
+
+def cockpit(random, airframe, finishes):
+    pivot = joint("Canopy", (0, 0.75, 0.7), airframe)
+    shell = Shell(random)
+    shell.plate(CANOPY, (0, 1, 0.2, 0.8), "glass", 0, 0, 0.012)
+    for u in (0.02, 0.27, 0.62, 0.97):
+        shell.plate(CANOPY, (u - 0.013, u + 0.013, 0.2, 0.8), "slate", 0, 0.02, 0.05)
+    for v in (0.215, 0.785):
+        shell.plate(CANOPY, (0, 1, v - 0.022, v + 0.022), "slate", 0, 0.024, 0.06)
+    shell.plate(CANOPY, (0, 0.27, 0.488, 0.512), "slate", 0, 0.018, 0.04)
+    shell.build("Canopy frame", pivot, finishes)
+
+    pilot = Shell(random)
+    pilot.block(FUSELAGE, 0.325, 0.5, (0.3, 0.7, 0.3), "structure")
+    pilot.block(FUSELAGE, 0.35, 0.5, (0.04, 0.5, 0.36), "lamp", -0.04)
+    helmet = body(
+        [
+            (-1.2, 0.05, 0.05, 0.82, 2),
+            (-1.14, 0.2, 0.22, 0.83, 2),
+            (-1.0, 0.28, 0.32, 0.84, 2),
+            (-0.86, 0.22, 0.26, 0.85, 2),
+            (-0.8, 0.05, 0.05, 0.85, 2),
+        ]
+    )
+    pilot.plate(helmet, (0, 1, 0, 1), "helmet", 0, 0, 0)
+    pilot.plate(helmet, (0.05, 0.48, 0.28, 0.72), "visor", 0, 0.012, 0.012)
+    torso = body(
+        [
+            (-1.18, 0.3, 0.16, 0.54, 2.6),
+            (-0.98, 0.54, 0.3, 0.56, 2.6),
+            (-0.8, 0.46, 0.3, 0.56, 2.6),
+        ]
+    )
+    pilot.plate(torso, (0, 1, 0, 1), "suit", 0, 0, 0)
+    seat = body(
+        [
+            (-0.78, 0.46, 0.7, 0.62, 4),
+            (-0.66, 0.5, 0.76, 0.62, 4),
+            (-0.56, 0.4, 0.6, 0.62, 4),
+        ]
+    )
+    pilot.plate(seat, (0, 1, 0, 1), "structure", 0, 0, 0)
+    pilot.cap(seat, 0, 0, "suit", -1)
+    pilot.build("Pilot", airframe, finishes)
+
+
+def engine(random, airframe, finishes, side):
+    mirror = side < 0
+    pod = joint(f"Engine{side}", (side * 1.47, 1.1, 0), airframe)
+    shell = Shell(random)
+    core(shell, NACELLE, mirror)
+
+    def colour(area):
+        if area[1] <= 0.07:
+            return "steel"
+        middle = (area[2] + area[3]) / 2
+        if 0.18 < (area[0] + area[1]) / 2 < 0.25:
+            return "accent"
+        return "slate" if middle < 0.16 or middle > 0.84 else "armour"
+
+    armour(
+        shell,
+        NACELLE,
+        [
+            (u0, u1, v0, v1)
+            for u0, u1 in ((0.07, 0.18), (0.18, 0.25), (0.25, 0.62), (0.62, 1))
+            for v0, v1 in ((0, 0.16), (0.16, 0.5), (0.5, 0.84), (0.84, 1))
+        ],
+        (1.3, 0.24),
+        colour,
+        (mirror,),
+    )
+    shell.plate(NACELLE, (0, 0.07, 0, 1), "steel", 0, 0.012, 0.05, mirror)
+    inside_out(shell, DUCT, "structure", mirror)
+    shell.clutter(NACELLE, (0.5, 0.95, 0.9, 0.98), 16, 0.12, mirror)
+
+    for petal in range(16):
+        start = petal / 16
+        shell.plate(
+            NOZZLE, (0, 1, start, start + 1 / 16), "heated", 0.022, 0.0, 0.03, mirror
+        )
+    inside_out(shell, NOZZLE, "heated", mirror)
+    shell.cap(NOZZLE, 0.3, -0.05, "burn", 1, mirror)
+    shell.build(f"Nacelle{side}", pod, finishes)
+
+    fan = joint(f"Intake{side}", (side * 1.47, -0.12, 0), pod)
+    rotor(random, finishes, fan, side)
+    return pod
+
+
+def inside_out(shell, surface, finish, mirror):
+    """Line a tube, facing its own axis."""
+
+    def inward(u, v):
+        return surface(u, 1 - np.asarray(v))
+
+    shell.plate(inward, (0, 1, 0, 1), finish, 0, 0.012, 0, mirror)
+
+
+def rotor(random, finishes, fan, side):
+    shell = Shell(random)
+    axis = np.array([side * 1.47, -0.12, 0.0])
+    for index in range(22):
+        turn = 2 * math.pi * index / 22
+
+        def blade(u, v, turn=turn):
+            u, v = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
+            radius = 0.11 + 0.37 * u
+            pitch = math.radians(28) + math.radians(34) * u
+            across = (v - 0.5) * (0.1 + 0.07 * u)
+            angle = turn + across * np.sin(pitch) / radius + 0.22 * u**2
+            depth = across * np.cos(pitch)
+            return axis + np.stack(
+                [radius * np.cos(angle), depth, radius * np.sin(angle)], axis=-1
+            )
+
+        shell.plate(blade, (0, 1, 0, 1), "steel", 0, 0, 0.006)
+    spinner = body(
+        [
+            (-0.42, 0.02, 0.02, 0, 2),
+            (-0.34, 0.12, 0.12, 0, 2),
+            (-0.2, 0.21, 0.21, 0, 2),
+            (-0.05, 0.25, 0.25, 0, 2),
+        ],
+        side * 1.47,
+    )
+    shell.plate(spinner, (0, 1, 0, 1), "slate", 0, 0, 0)
+    shell.plate(spinner, (0.45, 0.6, 0, 1), "accent", 0, 0.003, 0)
+    back = body([(0.02, 1, 1, 0, 2), (0.08, 1, 1, 0, 2)], side * 1.47)
+    shell.cap(back, 0, 0, "structure", -1)
+    shell.build(f"Fan{side}", fan, finishes)
+
+
+def wing(random, airframe, finishes, side):
+    mirror = side < 0
+    pivot = joint(f"Sweep{side}", (side * 1.8, 0.87, 0.08), airframe)
+    shell = Shell(random)
+    core(shell, WING, mirror)
+
+    def colour(area):
+        if 0.42 <= area[2] and area[3] <= 0.58:
+            return "steel"
+        if 0.8 < (area[0] + area[1]) / 2 < 0.9:
+            return "accent"
+        return "armour" if area[2] >= 0.5 else "slate"
+
+    armour(
+        shell,
+        WING,
+        [
+            (u0, u1, v0, v1)
+            for u0, u1 in ((0, 0.4), (0.4, 0.8), (0.8, 0.9), (0.9, 1))
+            for v0, v1 in ((0.03, 0.42), (0.42, 0.58), (0.58, 0.97))
+        ],
+        (1.25, 0.24),
+        colour,
+        (mirror,),
+    )
+    shell.cap(WING, 1, 0.0, "slate", 1, mirror)
+    shell.block(WING, 0.985, 0.5, (0.08, 0.16, 0.04), "lamp", 0.0, mirror)
+    for u in (0.16, 0.42, 0.68):
+        shell.block(WING, u, 0.1, (0.09, 0.42, 0.09), "slate", 0.0, mirror)
+    shell.build(f"Wing{side}", pivot, finishes)
+
+    hinge = joint(f"Flap{side}", (side * 3.3, 1.72, 0.09), pivot)
+    flap = Shell(random)
+    flap.plate(FLAP, (0, 0.495, 0, 1), "armour", 0, 0, 0, mirror)
+    flap.plate(FLAP, (0.505, 1, 0, 1), "armour", 0, 0, 0, mirror)
+    flap.rivets(FLAP, (0, 0.495, 0.55, 0.95), 0, mirror)
+    flap.rivets(FLAP, (0.505, 1, 0.55, 0.95), 0, mirror)
+    flap.build(f"Flap plate{side}", hinge, finishes)
+
+
+def fin(random, airframe, finishes, side):
+    mirror = side < 0
+    pivot = joint(f"Fin{side}", (side * 1.5, 2.75, 0.62), airframe)
+    shell = Shell(random)
+    core(shell, tilted_fin, mirror)
+
+    def colour(area):
+        return "accent" if (area[0] + area[1]) / 2 > 0.72 else "armour"
+
+    armour(
+        shell,
+        tilted_fin,
+        [
+            (u0, u1, v0, v1)
+            for u0, u1 in ((0, 0.72), (0.72, 1))
+            for v0, v1 in ((0.03, 0.5), (0.5, 0.97))
+        ],
+        (0.7, 0.2),
+        colour,
+        (mirror,),
+    )
+    shell.cap(tilted_fin, 1, 0, "slate", 1, mirror)
+    shell.build(f"Fin plate{side}", pivot, finishes)
+
+
+def kestrel():
+    """Build the whole aircraft and return its root."""
+    finishes = aircraft()
+    random = Random(7)
+    root = joint("Kestrel", (0, 0, 0))
+    airframe = hull(random, root, finishes)
+    for side in (1, -1):
+        # Both sides draw the same plates, so the seams mirror.
+        engine(Random(21), airframe, finishes, side)
+        wing(Random(33), airframe, finishes, side)
+        fin(Random(45), airframe, finishes, side)
+    return root

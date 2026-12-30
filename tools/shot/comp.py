@@ -149,12 +149,13 @@ def fog(look, scale):
 
 
 def sun_flare(look, scale):
-    """Spill the sun across the lens as soft beams."""
-    layer = Layer("Sun flare")
+    """Spill the sun across the lens as soft beams. Lamps and glints cast none."""
+    layer = Layer("Sun flare", ["Mist"])
+    sky = layer.ramp(layer.source.outputs["Mist"], 0.97, 1)
     beams = layer.node(
         "CompositorNodeGlare",
         {
-            "Image": layer.image,
+            "Image": layer.mix("MIX", (0, 0, 0, 1), layer.image, sky),
             "Type": "Sun Beams",
             "Threshold": 1.6,
             "Sun Position": look.sun_at,
