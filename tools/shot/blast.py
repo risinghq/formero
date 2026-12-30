@@ -208,8 +208,11 @@ def ramp(tree, value, start, end):
 
 
 def clumps(tree, size, start, end):
-    """Detail finer than the simulation, as one in a clump and zero between."""
-    place = tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    """Detail finer than the simulation, as one in a clump and zero between.
+
+    It is laid in the world's metres, so a flattened cloud keeps round clumps.
+    """
+    place = tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
     noise = tree.nodes.new("ShaderNodeTexNoise")
     noise.inputs["Scale"].default_value = 1 / size
     noise.inputs["Detail"].default_value = 5
@@ -217,11 +220,26 @@ def clumps(tree, size, start, end):
     return ramp(tree, noise.outputs[0], start, end)
 
 
-def smoke(name, color, thickness, fire=0.0, edge=(0, 0.01), torn=0.0):
+def inside(tree, box, margin=3.5):
+    """One in the middle of a simulation, falling to zero at its four sides."""
+    split = tree.nodes.new("ShaderNodeSeparateXYZ")
+    place = tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    tree.links.new(place, split.inputs[0])
+
+    fade = 1
+    for axis, length in zip("XY", box, strict=False):
+        near = split.outputs[axis]
+        gap = scale(tree, near, scale(tree, length, near, "SUBTRACT"), "MINIMUM")
+        fade = scale(tree, fade, ramp(tree, gap, 0, margin))
+    return fade
+
+
+def smoke(name, color, thickness, box=SIZE, fire=0.0, edge=(0, 0.01), torn=0.0):
     """Dust or smoke of one colour, lit from inside where it burns.
 
-    `edge` is the density where a billow begins and where it is solid. `torn` is
-    the size in metres of the clumps that thin dust breaks into, or zero.
+    `box` is the size of its simulation. `edge` is the density where a billow
+    begins and where it is solid. `torn` is the size in metres of the clumps
+    that thin dust breaks into, or zero.
     """
     material = bpy.data.materials.new(name)
     tree = material.node_tree
@@ -232,6 +250,8 @@ def smoke(name, color, thickness, fire=0.0, edge=(0, 0.01), torn=0.0):
     density = grid(tree, "density_noise")
     # The solver leaves a soft haze round each billow. Cutting it gives an edge.
     solid = scale(tree, density, ramp(tree, density, *edge))
+    # Dust that reaches the side of its box would stop there in a straight line.
+    solid = scale(tree, solid, inside(tree, box))
     if torn:
         solid = scale(tree, solid, clumps(tree, torn, 0.36, 0.62))
     tree.links.new(scale(tree, solid, thickness), volume.inputs["Density"])
@@ -245,7 +265,7 @@ def smoke(name, color, thickness, fire=0.0, edge=(0, 0.01), torn=0.0):
 
     if fire:
         # Cold soot breaks the fire's surface, so bright cells show between dark ones.
-        crust = clumps(tree, 1.1, 0.44, 0.6)
+        crust = clumps(tree, 2.4, 0.44, 0.6)
         flame = scale(tree, grid(tree, "flame_noise"), crust)
         # The fuel's first frames burn many times hotter and would show as a dome.
         flame = scale(tree, flame, 1, "MINIMUM")
@@ -279,18 +299,19 @@ def cloud(name, folder, material, size, first, length):
 
 
 def show(first):
-    material = smoke("Blast", EARTH, 5, 26, (0.08, 0.5))
+    material = smoke("Blast", EARTH, 5, fire=26, edge=(0.08, 0.5))
     return cloud("Blast", CACHE, material, SIZE, first, LENGTH)
 
 
 def skirt(hit):
     """The same strike pressed flat and wide: the dust its shock lifts."""
     holder = cloud(
-        "Skirt", CACHE, smoke("Skirt", EARTH, 1.2, torn=2.5), SIZE, hit.frame, LENGTH
+        "Skirt", CACHE, smoke("Skirt", EARTH, 1.2, torn=3), SIZE, hit.frame, LENGTH
     )
     # Dust paler than the smoke would read as haze and leave the blast in the air.
     holder.location = hit.place - Vector((0, 2 * hit.size, 0))
-    holder.scale = Vector((1.8, 1.5, 0.4)) * hit.size
+    # Any taller, it hides the foot of the fire.
+    holder.scale = Vector((1.6, 1.4, 0.14)) * hit.size
     holder.rotation_euler.z = hit.turn + 1.7
 
 
@@ -310,7 +331,7 @@ def flash(scene, strike):
 
     for frame in range(-1, 29):
         light.energy = (
-            0 if frame in (-1, 28) else 1.6e5 * strike.size**2 * exp(-frame / 5)
+            0 if frame in (-1, 28) else 1e5 * strike.size**2 * exp(-frame / 9)
         )
         light.keyframe_insert("energy", frame=strike.frame + frame)
 

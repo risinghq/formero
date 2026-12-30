@@ -17,6 +17,10 @@ DUST = (0.4, 0.25, 0.16, 1)
 # The scans come from grey granite. This stain turns them to iron-red sandstone.
 RUST = (1, 0.66, 0.44, 1)
 
+# The cliff scans are open shells with a ragged lower rim. This share of a metre
+# per unit of scale puts the rim underground.
+BURIED = 1.9
+
 
 def height(x, y):
     """Ground level: a flat wash that rises into rough banks."""
@@ -198,6 +202,19 @@ def place(mesh, x, y, scale, turn, sink=0.12, tilt=(0, 0)):
     return item
 
 
+def talus(random, meshes, near, far):
+    """Fallen rock along the foot of both walls, largest where it stopped first."""
+    for side in (-1, 1):
+        for _ in range(170):
+            fall = random.random()
+            x = side * (31 - 9 * fall)
+            size = random.uniform(0.6, 1) * (2.6 - 1.9 * fall)
+            tilt = (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3))
+            turn = random.uniform(0, math.tau)
+            mesh = random.choice(meshes)
+            place(mesh, x, random.uniform(near, far), size, turn, 0.3, tilt)
+
+
 def walls(random):
     cliffs = load("namaqualand_cliff_02", 0.45) + load("namaqualand_cliff_01", 0.45)
     long, short = cliffs[0], cliffs[-1]
@@ -206,7 +223,7 @@ def walls(random):
         for y in range(-40, 420, 24):
             x = side * random.uniform(33, 41)
             scale = random.uniform(1.7, 2.7)
-            place(long, x, y, scale, facing + random.uniform(-0.3, 0.3), 1.0)
+            place(long, x, y, scale, facing + random.uniform(-0.3, 0.3), BURIED)
             place(
                 long,
                 side * random.uniform(62, 80),
@@ -221,11 +238,11 @@ def walls(random):
                     side * random.uniform(20, 28),
                     y + 6,
                     random.uniform(0.6, 1.2),
-                    random.uniform(0, 6),
-                    0.8,
+                    facing + random.uniform(-0.4, 0.4),
+                    BURIED,
                 )
     for x, y, scale in ((-60, 520, 9), (40, 600, 11), (120, 500, 8), (-150, 560, 10)):
-        place(long, x, y, scale, math.pi + random.uniform(-0.4, 0.4), 1.0)
+        place(long, x, y, scale, math.pi + random.uniform(-0.4, 0.4), BURIED)
 
 
 def scatter(random, meshes, count, area, sizes, keep_clear=None, sink=0.05):
@@ -341,6 +358,7 @@ def desert(scene, eye):
         for name in ("02", "03", "05")
         for mesh in load(f"namaqualand_boulder_{name}", 0.5)
     ]
+    talus(Random(5), boulders, eye[1] + 5, eye[1] + 150)
     shrubs = load("shrub_04", 0.3)
     foreground(boulders, shrubs, eye)
 

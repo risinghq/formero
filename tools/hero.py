@@ -28,7 +28,7 @@ LOOK = comp.Look(
     subject="Kestrel",
     fog=0.07,
     printed=-0.6,
-    exposure={"fire": 1, "flash": -4.3, "sky": 0.6},
+    exposure={"fire": 1, "flash": -3.3, "sky": 0.6},
     tint={"fire": (1, 0.95, 0.05, 1), "sky": (1.5, 0.98, 0.8, 1)},
 )
 
@@ -85,7 +85,7 @@ def build(scene):
     # The shells walk up the wash behind the aircraft and just miss it.
     strikes = [
         strike(8, -4, 118, 2.0, 1.1),
-        strike(20, -7, 92, 2.4, 0.0),
+        strike(20, -3, 102, 2.4, 0.0),
         strike(34, 10, 72, 2.2, 2.1),
         strike(47, 1.5, 54, 2.0, 4.0),
         strike(70, -20, 24, 2.2, 5.2),

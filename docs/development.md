@@ -53,9 +53,9 @@ blender -b --factory-startup --python tools/hero.py -- 54 66 --steps
 [effects.py](../tools/effects.py) simulates one shell strike and the dust behind
 the jets, and leaves about 350 MB of VDB files in `dist/effects/`. `--look 4 9 16`
 also renders those frames of an effect alone, and `--keep` does so without
-baking. The shot plays the one strike several times, each with its own frame, place, size and turn, so you can move a
-strike without baking again. The dust follows the flight path: bake `wake` again
-after you change it.
+baking. The shot plays the one strike several times, each with its own frame,
+place, size and turn, so you can move a strike without baking again. The dust
+follows the flight path: bake `wake` again after you change it.
 
 [flight.py](../tools/shot/flight.py) works out the path and the bank from the
 sideways push the pilot asks for.
