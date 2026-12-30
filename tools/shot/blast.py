@@ -7,6 +7,7 @@ as often as it needs, each with its own time, place, size and turn.
 from dataclasses import dataclass
 from math import cos, exp, pi, sin
 from pathlib import Path
+from random import Random
 
 import bpy
 from mathutils import Vector
@@ -18,6 +19,7 @@ CACHE = Path("dist/effects/blast")
 LENGTH = 78
 SIZE = Vector((30, 30, 22))
 VOXEL = 0.22
+PUFFS = 9
 GRAVITY = Vector((0, 0, -9.8))
 DUST = (0.8, 0.62, 0.46, 1)
 EARTH = (0.6, 0.43, 0.3, 1)
@@ -220,18 +222,37 @@ def clumps(tree, size, start, end):
     return ramp(tree, noise.outputs[0], start, end)
 
 
-def inside(tree, box, margin=3.5):
-    """One in the middle of a simulation, falling to zero at its four sides."""
+def inside(tree, box, margin=5, ragged=7):
+    """One in the middle of a simulation, falling to zero in a ragged dome.
+
+    Late in a strike the dust fills its box. A fade along the four sides would
+    show the box. The dome is as wide as the shorter side and runs the length of
+    the longer one.
+    """
     split = tree.nodes.new("ShaderNodeSeparateXYZ")
     place = tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
     tree.links.new(place, split.inputs[0])
 
-    fade = 1
+    radius = min(box.x, box.y) / 2
+    # Dust thins with height, so the dome is taller than it is wide.
+    lift = scale(tree, split.outputs["Z"], 0.7)
+    square = scale(tree, lift, lift)
     for axis, length in zip("XY", box, strict=False):
-        near = split.outputs[axis]
-        gap = scale(tree, near, scale(tree, length, near, "SUBTRACT"), "MINIMUM")
-        fade = scale(tree, fade, ramp(tree, gap, 0, margin))
-    return fade
+        off = scale(tree, split.outputs[axis], length / 2, "SUBTRACT")
+        off = scale(tree, off, 0, "ABSOLUTE")
+        off = scale(tree, off, length / 2 - radius, "SUBTRACT")
+        off = scale(tree, off, 0, "MAXIMUM")
+        square = scale(tree, square, scale(tree, off, off), "ADD")
+
+    noise = tree.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 0.2
+    noise.inputs["Detail"].default_value = 3
+    tree.links.new(place, noise.inputs["Vector"])
+    bite = scale(tree, noise.outputs[0], ragged)
+
+    reach = scale(tree, square, 0.5, "POWER")
+    gap = scale(tree, radius, scale(tree, reach, bite, "ADD"), "SUBTRACT")
+    return ramp(tree, gap, 0, margin)
 
 
 def smoke(name, color, thickness, box=SIZE, fire=0.0, edge=(0, 0.01), torn=0.0):
@@ -250,7 +271,6 @@ def smoke(name, color, thickness, box=SIZE, fire=0.0, edge=(0, 0.01), torn=0.0):
     density = grid(tree, "density_noise")
     # The solver leaves a soft haze round each billow. Cutting it gives an edge.
     solid = scale(tree, density, ramp(tree, density, *edge))
-    # Dust that reaches the side of its box would stop there in a straight line.
     solid = scale(tree, solid, inside(tree, box))
     if torn:
         solid = scale(tree, solid, clumps(tree, torn, 0.36, 0.62))
@@ -299,20 +319,37 @@ def cloud(name, folder, material, size, first, length):
 
 
 def show(first):
-    material = smoke("Blast", EARTH, 5, fire=26, edge=(0.08, 0.5))
+    material = smoke("Blast", EARTH, 5, fire=60, edge=(0.08, 0.5))
     return cloud("Blast", CACHE, material, SIZE, first, LENGTH)
 
 
+def copy_cloud(holder):
+    """Another holder that plays the same volume."""
+    twin = bpy.data.objects.new(holder.name, None)
+    volume = holder.children[0].copy()
+    volume.parent = twin
+    for item in (twin, volume):
+        bpy.context.scene.collection.objects.link(item)
+    return twin
+
+
 def skirt(hit):
-    """The same strike pressed flat and wide: the dust its shock lifts."""
-    holder = cloud(
-        "Skirt", CACHE, smoke("Skirt", EARTH, 1.2, torn=3), SIZE, hit.frame, LENGTH
-    )
-    # Dust paler than the smoke would read as haze and leave the blast in the air.
-    holder.location = hit.place - Vector((0, 2 * hit.size, 0))
-    # Any taller, it hides the foot of the fire.
-    holder.scale = Vector((1.6, 1.4, 0.14)) * hit.size
-    holder.rotation_euler.z = hit.turn + 1.7
+    """The dust that the shock rolls outward: small strikes round the large one.
+
+    One strike pressed flat gives a pale slab that the smoke seems to float on.
+    """
+    random = Random(hit.frame)
+    material = smoke("Skirt", EARTH, 2.5, edge=(0.03, 0.3))
+    first = cloud("Skirt", CACHE, material, SIZE, hit.frame, LENGTH)
+    puffs = [first] + [copy_cloud(first) for _ in range(PUFFS - 1)]
+
+    for index, puff in enumerate(puffs):
+        turn = 2 * pi * (index + random.uniform(-0.3, 0.3)) / PUFFS
+        reach = random.uniform(3.2, 5.2) * hit.size
+        x, y = hit.place.x + cos(turn) * reach, hit.place.y + sin(turn) * reach
+        puff.location = (x, y, height(x, y))
+        puff.scale = Vector((1.25, 1.25, 1)) * random.uniform(0.28, 0.5) * hit.size
+        puff.rotation_euler.z = random.uniform(0, 2 * pi)
 
 
 def flash(scene, strike):

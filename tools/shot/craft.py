@@ -475,10 +475,10 @@ def wing(random, airframe, finishes, side):
         "-35 * flaps",
     )
     flap = Shell(random)
-    flap.plate(FLAP, (0, 0.495, 0, 1), "armour", 0, 0, 0, mirror)
-    flap.plate(FLAP, (0.505, 1, 0, 1), "armour", 0, 0, 0, mirror)
-    flap.rivets(FLAP, (0, 0.495, 0.55, 0.95), 0, mirror)
-    flap.rivets(FLAP, (0.505, 1, 0.55, 0.95), 0, mirror)
+    # Motion blur spreads the sky in a wider seam into a pale square.
+    for half in ((0, 0.499), (0.501, 1)):
+        flap.plate(FLAP, (*half, 0, 1), "armour", 0, 0, 0, mirror)
+        flap.rivets(FLAP, (*half, 0.55, 0.95), 0, mirror)
     flap.build(f"Flap plate{side}", hinge, finishes)
 
 
