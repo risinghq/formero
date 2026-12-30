@@ -63,5 +63,31 @@ plates, rivets and machinery. [finishes.py](../tools/shot/finishes.py) paints
 the wear.
 
 [assets.py](../tools/shot/assets.py) lists the scans, which come from
-[Poly Haven](https://polyhaven.com/license) under CC0. It checks each file
-against the published checksum and stores it in `dist/assets/`.
+[Poly Haven](https://polyhaven.com/license) under CC0. The pilot's hand starts
+from Blender's human base meshes, also CC0. Each file is checked against its
+checksum and stored in `dist/assets/`.
+
+## Pose the rigs
+
+[rig.py](../tools/rig.py) builds two rigs, plays them, and writes a `.blend`
+and a GLB of each to `dist/rig/`. `bun run rig` then plays the GLBs in three.js
+and fails when any part is a millimetre away from its place in Blender:
+
+```sh
+blender -b --factory-startup --python tools/rig.py -- kestrel arm --stills
+bun run rig
+```
+
+The Kestrel has one bone, `Controls`, whose custom properties work the gear,
+doors, flaps, sweep, canopy, fans and burners. A part states its motion where
+[craft.py](../tools/shot/craft.py) or [gear.py](../tools/shot/gear.py) makes its
+joint, as an expression of those controls. [rig.py](../tools/shot/rig.py) turns
+the joints into bones. Every bone lies along its hinge or slide, so it turns
+about its own Y axis. Rods that must stay connected use IK.
+
+The arm in [hand.py](../tools/shot/hand.py) follows the stick. Pose the `Stick`
+and `Trigger` bones: the wrist, fingers and thumb hold their places on the grip
+by IK. `rig.py` stops when a limb or a rod loses contact.
+
+A GLB carries baked motion, not the controls. It also carries plain colours,
+because glTF has no equivalent of the painted wear.

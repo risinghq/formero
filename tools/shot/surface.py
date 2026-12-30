@@ -284,6 +284,28 @@ class Shell:
         ]
         self.add(rings, faces, finish, mirror=mirror)
 
+    def turned(self, profile, origin, axis, finish, segments=40):
+        """Spin a profile of (along, radius) points about an axis."""
+        axis = np.asarray(axis, dtype=float)
+        side = np.cross(axis, np.roll(np.abs(axis), 1))
+        side /= np.linalg.norm(side)
+        other = np.cross(side, axis)
+        angles = np.arange(segments) * 2 * math.pi / segments
+        spokes = np.cos(angles)[:, None] * side + np.sin(angles)[:, None] * other
+        rings = [origin + along * axis + radius * spokes for along, radius in profile]
+
+        faces = [
+            (
+                row * segments + column,
+                (row + 1) * segments + column,
+                (row + 1) * segments + (column + 1) % segments,
+                row * segments + (column + 1) % segments,
+            )
+            for row in range(len(profile) - 1)
+            for column in range(segments)
+        ]
+        self.add(rings, faces, finish)
+
     def cap(self, surface, u, lift, finish, facing, mirror=False):
         """Close the end of a hull."""
         v = np.linspace(0, 1, 48, endpoint=False)
@@ -295,8 +317,12 @@ class Shell:
 
     def build(self, name, joint, finishes):
         """Make the mesh and hang it from its joint."""
+        item = self.make(name, finishes, np.array(joint["at"]))
+        item.parent = joint
+        return item
+
+    def make(self, name, finishes, origin=(0, 0, 0)):
         mesh = bpy.data.meshes.new(name)
-        origin = np.array(joint["at"])
         mesh.from_pydata(np.concatenate(self.points) - origin, [], self.faces)
         for finish in self.names:
             mesh.materials.append(finishes[finish])
@@ -307,6 +333,5 @@ class Shell:
         mesh.set_sharp_from_angle(angle=math.radians(32))
 
         item = bpy.data.objects.new(name, mesh)
-        item.parent = joint
         bpy.context.scene.collection.objects.link(item)
         return item

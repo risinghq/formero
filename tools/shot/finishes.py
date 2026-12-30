@@ -5,10 +5,17 @@ from shot.world import DUST, blend
 
 
 class Paint:
-    """Give short names to the shader nodes a worn surface needs."""
+    """Give short names to the shader nodes a worn surface needs.
 
-    def __init__(self, name):
+    The plain colour, roughness and metalness show in Blender's viewport and
+    stand in for the painted wear in a GLB.
+    """
+
+    def __init__(self, name, color, rough=0.5, metallic=0.0):
         self.material = bpy.data.materials.new(name)
+        self.material.diffuse_color = color
+        self.material.roughness = rough
+        self.material.metallic = metallic
         self.tree = self.material.node_tree
         self.shader = self.tree.nodes["Principled BSDF"]
         coords = self.tree.nodes.new("ShaderNodeTexCoord")
@@ -94,7 +101,7 @@ class Paint:
 
 def enamel(name, color, wear=1.0):
     """Sprayed armour: chipped edges, soot in the gaps, streaks down the flow."""
-    paint = Paint(name)
+    paint = Paint(name, color)
     shade = tuple(channel * 0.62 for channel in color[:3]) + (1,)
     base = blend(paint.tree, paint.tone(), shade, color)
     faded = paint.ramp(paint.noise(1.1), 0.35, 0.7)
@@ -116,21 +123,24 @@ def enamel(name, color, wear=1.0):
     return paint.material
 
 
-def metal(name, color, rough):
-    paint = Paint(name)
+def metal(name, color, rough, size=1.0):
+    """Bare metal with grime in the gaps. `size` shrinks the wear with the part."""
+    paint = Paint(name, color, rough + 0.15, 0.9)
     dark = tuple(channel * 0.5 for channel in color[:3]) + (1,)
     base = blend(paint.tree, paint.tone(), dark, color)
-    grime = paint.math("MULTIPLY", paint.recesses(0.1), 0.85)
+    grime = paint.math("MULTIPLY", paint.recesses(0.1 * size), 0.85)
     paint.set("Base Color", blend(paint.tree, grime, base, (0.02, 0.016, 0.013, 1)))
     paint.set("Metallic", 0.9)
-    paint.set("Roughness", paint.ramp(paint.noise(12, 8), 0.3, 0.7, rough, rough + 0.3))
-    paint.bump(paint.noise(40, 6), 0.001, 0.005)
+    smudge = paint.noise(12 / size, 8)
+    paint.set("Roughness", paint.ramp(smudge, 0.3, 0.7, rough, rough + 0.3))
+    paint.bump(paint.noise(40 / size, 6), 0.001 * size, 0.005 * size)
     return paint.material
 
 
 def glass():
-    paint = Paint("Canopy glass")
-    paint.set("Base Color", (0.5, 0.42, 0.3, 1))
+    tint = (0.5, 0.42, 0.3, 1)
+    paint = Paint("Canopy glass", tint, 0.05)
+    paint.set("Base Color", tint)
     paint.set("Transmission Weight", 1.0)
     paint.set("Roughness", paint.ramp(paint.noise(4, 9), 0.4, 0.75, 0.01, 0.12))
     paint.set("IOR", 1.3)
@@ -139,19 +149,76 @@ def glass():
 
 
 def glow(name, color, strength):
-    paint = Paint(name)
+    paint = Paint(name, (0, 0, 0, 1))
     paint.set("Base Color", (0, 0, 0, 1))
     paint.set("Emission Color", color)
     paint.set("Emission Strength", strength)
     return paint.material
 
 
-def cloth(name, color):
-    paint = Paint(name)
+def cloth(name, color, size=1.0):
+    paint = Paint(name, color, 0.75)
     paint.set("Base Color", color)
     paint.set("Roughness", 0.75)
-    paint.bump(paint.noise(300, 2), 0.001, 0.004)
+    paint.bump(paint.noise(300 / size, 2), 0.001 * size, 0.004 * size)
     return paint.material
+
+
+def attribute(paint, name, output="Fac"):
+    node = paint.tree.nodes.new("ShaderNodeAttribute")
+    node.attribute_name = name
+    return node.outputs[output]
+
+
+def fabric(name, color):
+    """Paint that follows a skinned surface instead of sliding across it."""
+    paint = Paint(name, color, 0.85)
+    paint.place = attribute(paint, "rest", "Vector")
+    paint.set("Sheen Weight", 0.25)
+    paint.set("Sheen Roughness", 0.5)
+    return paint
+
+
+def glove():
+    """Woven flame cloth on the back, worn leather on the palm, a sewn seam."""
+    paint = fabric("Glove", (0.085, 0.085, 0.058, 1))
+    facing = attribute(paint, "facing")
+    leather = paint.ramp(facing, 0.06, 0.1)
+
+    dirt = paint.ramp(paint.noise(110, 12), 0.38, 0.8)
+    cloth = blend(paint.tree, dirt, (0.085, 0.09, 0.062, 1), (0.05, 0.047, 0.034, 1))
+    hide = blend(paint.tree, dirt, (0.2, 0.135, 0.08, 1), (0.11, 0.07, 0.04, 1))
+    base = blend(paint.tree, leather, cloth, hide)
+    strap = attribute(paint, "strap")
+    base = blend(paint.tree, strap, base, (0.035, 0.036, 0.03, 1))
+    stitches = paint.ramp(paint.noise(700, 0), 0.42, 0.52)
+    thread = paint.math("MULTIPLY", attribute(paint, "seam"), stitches)
+    paint.set("Base Color", blend(paint.tree, thread, base, (0.24, 0.2, 0.14, 1)))
+
+    paint.set("Roughness", paint.ramp(leather, 0, 1, 0.9, 0.5))
+    weave = paint.math("MULTIPLY", paint.noise(1900, 1), 0.6)
+    grain = paint.math("MULTIPLY", paint.noise(420, 6), 0.4)
+    paint.bump(paint.math("ADD", weave, grain), 0.0006, 0.0004)
+    return paint.material
+
+
+def sleeve():
+    paint = fabric("Sleeve", (0.115, 0.11, 0.068, 1))
+    dirt = paint.ramp(paint.noise(18, 9), 0.45, 0.75)
+    base = blend(paint.tree, dirt, (0.12, 0.115, 0.072, 1), (0.07, 0.058, 0.038, 1))
+    paint.set("Base Color", base)
+    paint.set("Roughness", 0.88)
+    paint.bump(paint.noise(1500, 2), 0.0008, 0.0005)
+    return paint.material
+
+
+def controls():
+    """Finishes for parts the size of a hand."""
+    return {
+        "rubber": cloth("Grip rubber", (0.025, 0.025, 0.026, 1), 0.2),
+        "steel": metal("Control steel", (0.4, 0.38, 0.35, 1), 0.26, 0.12),
+        "accent": cloth("Control red", (0.42, 0.04, 0.02, 1), 0.1),
+    }
 
 
 def aircraft():
@@ -163,6 +230,8 @@ def aircraft():
         "structure": metal("Structure", (0.07, 0.07, 0.075, 1), 0.42),
         "steel": metal("Steel", (0.4, 0.38, 0.35, 1), 0.26),
         "heated": metal("Heated steel", (0.3, 0.2, 0.14, 1), 0.3),
+        "chrome": metal("Chrome", (0.75, 0.75, 0.77, 1), 0.07),
+        "rubber": cloth("Rubber", (0.022, 0.021, 0.02, 1)),
         "glass": glass(),
         "visor": metal("Visor", (0.06, 0.035, 0.015, 1), 0.06),
         "burn": glow("Engine burn", (1, 0.42, 0.14, 1), 28),

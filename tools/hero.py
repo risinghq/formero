@@ -32,7 +32,7 @@ LOOK = comp.Look(subject="Kestrel")
 
 def aircraft(scene):
     """Build the Kestrel, with its burners and lamps in their own light."""
-    root = craft.kestrel()
+    root, _ = craft.kestrel()
     for item in root.children_recursive:
         if item.type == "MESH":
             passes.use_light(scene, item, "engine")

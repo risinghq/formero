@@ -10,7 +10,9 @@ from random import Random
 
 import bpy
 import numpy as np
+from shot import gear
 from shot.finishes import aircraft
+from shot.rig import drive, joint, rig
 from shot.surface import Shell, airfoil, body, divide, normals
 
 FUSELAGE = body(
@@ -86,20 +88,11 @@ FIN = airfoil(
         (1.7, 0.72, 1.3, 0, 0.03),
     ]
 )
+# A wheel bay is (start u, end u, half width in v) on the belly.
+NOSE_BAY = (0.2, 0.405, 0.04)
+MAIN_BAY = (0.25, 0.62, 0.05)
 FIN_ROOT = np.array([1.5, 2.75, 0.62])
 FIN_LEAN = math.radians(62)
-
-
-def joint(name, at, parent=None):
-    """An empty at a pivot. `at` is measured from the craft's own origin."""
-    pivot = bpy.data.objects.new(name, None)
-    pivot.empty_display_size = 0.3
-    pivot["at"] = at
-    if parent:
-        pivot.parent = parent
-        pivot.location = [a - b for a, b in zip(at, parent["at"], strict=True)]
-    bpy.context.scene.collection.objects.link(pivot)
-    return pivot
 
 
 def tilted_fin(u, v):
@@ -111,9 +104,14 @@ def tilted_fin(u, v):
     return np.stack([lean_x, flat[..., 1], lean_z], axis=-1) + FIN_ROOT
 
 
-def core(shell, surface, mirror=False):
-    """The dark structure seen through the gaps between plates."""
-    shell.plate(surface, (0, 1, 0, 1), "structure", 0, -0.045, 0, mirror)
+def core(shell, surface, mirror=False, bay=None):
+    """The dark structure seen through the gaps, open where a wheel bay is."""
+    areas = [(0, 1, 0, 1)]
+    if bay:
+        start, end, width = bay
+        areas = [(0, start, 0, 1), (start, end, width, 1 - width), (end, 1, 0, 1)]
+    for area in areas:
+        shell.plate(surface, area, "structure", 0, -0.045, 0, mirror)
 
 
 def armour(shell, surface, areas, sizes, finish, sides=(False,)):
@@ -190,7 +188,7 @@ def hull(random, root, finishes):
     shell = Shell(random)
     both = (False, True)
 
-    core(shell, FUSELAGE)
+    core(shell, FUSELAGE, bay=NOSE_BAY)
     shell.cap(FUSELAGE, 1, -0.045, "structure", 1)
     shell.cap(FUSELAGE, 0, 0, "steel", -1)
 
@@ -204,8 +202,11 @@ def hull(random, root, finishes):
     bands = [
         (u0, u1, v0, v1)
         for u0, u1 in ((0, 0.1), (0.1, 0.155), (0.155, 0.55), (0.55, 1))
-        for v0, v1 in ((0, 0.13), (0.13, 0.3), (0.3, 0.4), (0.4, 0.5))
+        for v0, v1 in ((0.13, 0.3), (0.3, 0.4), (0.4, 0.5))
     ]
+    start, end, width = NOSE_BAY
+    bands += [(0, 0.1, 0, 0.13), (0.1, 0.155, 0, 0.13), (0.155, start, 0, 0.13)]
+    bands += [(start, end, width, 0.13), (end, 0.55, 0, 0.13), (0.55, 1, 0, 0.13)]
     armour(shell, FUSELAGE, bands, (1.5, 0.24), colour, both)
 
     core(shell, SPINE)
@@ -219,6 +220,13 @@ def hull(random, root, finishes):
     machinery(shell, both)
     shell.build("Hull", airframe, finishes)
     cockpit(random, airframe, finishes)
+    gear.doors(random, airframe, finishes, FUSELAGE, NOSE_BAY, "N")
+    gear.leg(
+        random,
+        airframe,
+        finishes,
+        gear.Leg("N", (0, -2.6, -0.22), 1.28, 0.22, 1, steers=True),
+    )
     lettering(
         "Number", "K-07", FUSELAGE, (0.27, 0.235), 0.34, airframe, finishes["stencil"]
     )
@@ -261,7 +269,13 @@ def machinery(shell, sides):
 
 
 def cockpit(random, airframe, finishes):
-    pivot = joint("Canopy", (0, 0.75, 0.7), airframe)
+    pivot = joint(
+        "Canopy",
+        (0, 0.75, 0.7),
+        airframe,
+        (0.3, 0, 0),
+        "-42 * smoothstep(0, 1, canopy)",
+    )
     shell = Shell(random)
     shell.plate(CANOPY, (0, 1, 0.2, 0.8), "glass", 0, 0, 0.012)
     for u in (0.02, 0.27, 0.62, 0.97):
@@ -272,8 +286,19 @@ def cockpit(random, airframe, finishes):
     shell.build("Canopy frame", pivot, finishes)
 
     pilot = Shell(random)
-    pilot.block(FUSELAGE, 0.325, 0.5, (0.3, 0.7, 0.3), "structure")
-    pilot.block(FUSELAGE, 0.35, 0.5, (0.04, 0.5, 0.36), "lamp", -0.04)
+    hood = body(
+        [
+            (-2.25, 0.3, 0.06, 0.34, 2.6),
+            (-1.95, 0.56, 0.3, 0.38, 2.6),
+            (-1.6, 0.66, 0.5, 0.42, 2.8),
+            (-1.44, 0.68, 0.52, 0.43, 2.8),
+        ]
+    )
+    pilot.plate(hood, (0, 1, 0, 1), "structure", 0, 0, 0.02)
+    pilot.cap(hood, 0.94, -0.012, "slate", 1)
+    for x in (-0.19, 0, 0.19):
+        screen = [(0, 0.07), (0.012, 0.07), (0.012, 0)]
+        pilot.turned(screen, (x, -1.49, 0.53), (0, 1, 0), "lamp", 4)
     helmet = body(
         [
             (-1.2, 0.05, 0.05, 0.82, 2),
@@ -309,7 +334,7 @@ def engine(random, airframe, finishes, side):
     mirror = side < 0
     pod = joint(f"Engine{side}", (side * 1.47, 1.1, 0), airframe)
     shell = Shell(random)
-    core(shell, NACELLE, mirror)
+    core(shell, NACELLE, mirror, MAIN_BAY)
 
     def colour(area):
         if area[1] <= 0.07:
@@ -319,21 +344,16 @@ def engine(random, airframe, finishes, side):
             return "accent"
         return "slate" if middle < 0.16 or middle > 0.84 else "armour"
 
-    armour(
-        shell,
-        NACELLE,
-        [
-            (u0, u1, v0, v1)
-            for u0, u1 in ((0.07, 0.18), (0.18, 0.25), (0.25, 0.62), (0.62, 1))
-            for v0, v1 in ((0, 0.16), (0.16, 0.5), (0.5, 0.84), (0.84, 1))
-        ],
-        (1.3, 0.24),
-        colour,
-        (mirror,),
-    )
+    start, end, width = MAIN_BAY
+    lengths = ((0.07, 0.18), (0.18, start), (start, end), (end, 1))
+    bands = [(*u, *v) for u in lengths for v in ((0.16, 0.5), (0.5, 0.84))]
+    for u in lengths:
+        low = width if u == (start, end) else 0
+        bands += [(*u, low, 0.16), (*u, 0.84, 1 - low)]
+    armour(shell, NACELLE, bands, (1.3, 0.24), colour, (mirror,))
     shell.plate(NACELLE, (0, 0.07, 0, 1), "steel", 0, 0.012, 0.05, mirror)
     inside_out(shell, DUCT, "structure", mirror)
-    shell.clutter(NACELLE, (0.5, 0.95, 0.9, 0.98), 16, 0.12, mirror)
+    shell.clutter(NACELLE, (0.65, 0.95, 0.9, 0.98), 12, 0.12, mirror)
 
     for petal in range(16):
         start = petal / 16
@@ -344,9 +364,19 @@ def engine(random, airframe, finishes, side):
     shell.cap(NOZZLE, 0.3, -0.05, "burn", 1, mirror)
     shell.build(f"Nacelle{side}", pod, finishes)
 
-    fan = joint(f"Intake{side}", (side * 1.47, -0.12, 0), pod)
+    fan = joint(
+        f"Intake{side}", (side * 1.47, -0.12, 0), pod, turn=f"{side * 360} * spin"
+    )
     rotor(random, finishes, fan, side)
-    return pod
+
+    name = "R" if side > 0 else "L"
+    gear.doors(random, pod, finishes, NACELLE, MAIN_BAY, name, mirror)
+    gear.leg(
+        random,
+        pod,
+        finishes,
+        gear.Leg(name, (side * 1.47, 1.95, -0.28), 1.17, 0.3, -1),
+    )
 
 
 def inside_out(shell, surface, finish, mirror):
@@ -394,7 +424,13 @@ def rotor(random, finishes, fan, side):
 
 def wing(random, airframe, finishes, side):
     mirror = side < 0
-    pivot = joint(f"Sweep{side}", (side * 1.8, 0.87, 0.08), airframe)
+    pivot = joint(
+        f"Sweep{side}",
+        (side * 1.8, 0.87, 0.08),
+        airframe,
+        (0, 0, 0.3),
+        f"{side * 24} * sweep",
+    )
     shell = Shell(random)
     core(shell, WING, mirror)
 
@@ -423,7 +459,13 @@ def wing(random, airframe, finishes, side):
         shell.block(WING, u, 0.1, (0.09, 0.42, 0.09), "slate", 0.0, mirror)
     shell.build(f"Wing{side}", pivot, finishes)
 
-    hinge = joint(f"Flap{side}", (side * 3.3, 1.72, 0.09), pivot)
+    hinge = joint(
+        f"Flap{side}",
+        (side * 3.3, 1.75, 0.09),
+        pivot,
+        (0.3, side * 0.035, side * 0.002),
+        "-35 * flaps",
+    )
     flap = Shell(random)
     flap.plate(FLAP, (0, 0.495, 0, 1), "armour", 0, 0, 0, mirror)
     flap.plate(FLAP, (0.505, 1, 0, 1), "armour", 0, 0, 0, mirror)
@@ -458,7 +500,7 @@ def fin(random, airframe, finishes, side):
 
 
 def kestrel():
-    """Build the whole aircraft and return its root."""
+    """Build and rig the aircraft. Returns its root and its controls."""
     finishes = aircraft()
     random = Random(7)
     root = joint("Kestrel", (0, 0, 0))
@@ -468,4 +510,9 @@ def kestrel():
         engine(Random(21), airframe, finishes, side)
         wing(Random(33), airframe, finishes, side)
         fin(Random(45), airframe, finishes, side)
-    return root
+
+    controls = rig(root)
+    burn = finishes["burn"].node_tree
+    emission = 'nodes["Principled BSDF"].inputs["Emission Strength"].default_value'
+    drive(burn, emission, -1, controls.id_data, "46 * throttle")
+    return root, controls

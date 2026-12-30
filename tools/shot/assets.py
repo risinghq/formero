@@ -1,10 +1,12 @@
-"""Download the CC0 scans and skies the shots use from Poly Haven."""
+"""Download the CC0 scans, skies and base meshes the shots use."""
 
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
 from urllib.request import Request, urlopen
+from zipfile import ZipFile
 
 API = "https://api.polyhaven.com/files/"
 AGENT = {"User-Agent": "formero-assets/1"}
@@ -30,6 +32,14 @@ MAPS = {
     "Displacement": "height",
 }
 SKIES = {"kloppenheim_06_puresky": "2k"}
+
+# Blender's own human base meshes, for the pilot's hand.
+HUMAN = "human-base-meshes-bundle-v1.4.1"
+HUMAN_URL = (
+    f"https://download.blender.org/demo/asset-bundles/human-base-meshes/{HUMAN}.zip"
+)
+HUMAN_SHA256 = "811f43accbb31a88266d932f8f5563b2d13586fca0ba2693aad1f5fe582b3515"
+HUMAN_FILE = "human_base_meshes_bundle.blend"
 
 
 def request(url):
@@ -69,6 +79,20 @@ def sky_files(name, size):
     yield entry["hdri"][size]["hdr"], STORE / f"{name}.hdr"
 
 
+def fetch_human():
+    path = STORE / "human" / HUMAN_FILE
+    if path.exists():
+        return
+    data = request(HUMAN_URL)
+    if hashlib.sha256(data).hexdigest() != HUMAN_SHA256:
+        raise RuntimeError(f"{HUMAN_URL} does not match its known checksum")
+
+    with ZipFile(BytesIO(data)) as bundle:
+        content = bundle.read(f"{HUMAN}/{HUMAN_FILE}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+
+
 def fetch():
     sources = ((model_files, MODELS), (texture_files, TEXTURES), (sky_files, SKIES))
     with ThreadPoolExecutor(8) as pool:
@@ -79,6 +103,7 @@ def fetch():
         ]
         files = [file for listing in listings for file in listing.result()]
         list(pool.map(lambda file: save(*file), files))
+    fetch_human()
     print(len(files), "asset files in", STORE)
 
 

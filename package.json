@@ -12,6 +12,7 @@
     "format": "oxfmt . && uv run --locked ruff format tools",
     "smoke": "bun run build && uv run --locked python tools/smoke.py",
     "cinema": "uv run --locked python tools/cinema.py",
+    "rig": "bun build tools/rig-view.ts --outfile dist/rig/view.js && uv run --locked python tools/rig_web.py",
     "film": "bun run build && uv run --locked python tools/film.py"
   },
   "dependencies": {
