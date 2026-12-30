@@ -376,6 +376,24 @@ def flash(scene, strike):
         light.keyframe_insert("energy", frame=strike.frame + frame)
 
 
+def spare(root):
+    """Keep the blast lamps off the aircraft that flies ahead of the fire.
+
+    A lamp stands on the lens's side of its fire, so it would light the nose of
+    an aircraft that has the fire at its back.
+    """
+    spared = bpy.data.collections.new("Spared by blasts")
+    for item in root.children_recursive:
+        if item.type == "MESH":
+            spared.objects.link(item)
+    for link in spared.collection_objects:
+        link.light_linking.link_state = "EXCLUDE"
+
+    for item in bpy.data.objects:
+        if item.type == "LIGHT" and item.name.startswith("Blast light"):
+            item.light_linking.receiver_collection = spared
+
+
 def fling(random, scene, strike, rocks, count):
     """Throw rocks out of the crater. Each falls, spins, and stays where it lands."""
     for _ in range(count):

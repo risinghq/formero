@@ -186,7 +186,12 @@ def heat_haze(look, scale):
     push = layer.node("ShaderNodeCombineXYZ", {"X": pushes[0], "Y": pushes[1]})
     bent = layer.node(
         "CompositorNodeDisplace",
-        {"Image": layer.image, "Displacement": push.outputs[0]},
+        {
+            "Image": layer.image,
+            "Displacement": push.outputs[0],
+            "Extension X": "Extend",
+            "Extension Y": "Extend",
+        },
     )
     soft = layer.blur(bent.outputs[0], 2.2 * scale)
     return layer.finish(layer.mix("MIX", bent.outputs[0], soft, heat))

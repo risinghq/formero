@@ -369,6 +369,18 @@ def tier(random, faces, side, stand, lift, sizes, fallen):
         y += length * 0.86
 
 
+def mesas(short, long, tall):
+    """Close the canyon with far rock. No two show the lens the same outline."""
+    for mesh, x, y, scale, turn, squash in (
+        (short, -60, 520, 9, 0.3, 1.0),
+        (long, 60, 640, 3.4, -0.25, 1.5),
+        (tall, 130, 500, 3.6, 0.45, 1.3),
+        (short, -170, 580, 11, -0.7, 0.8),
+    ):
+        mesa = place(mesh, x, y, scale, turn, BURIED)
+        mesa.scale.z *= squash
+
+
 def walls(random):
     """Two canyon walls that step back in tiers, and broken rock at their feet."""
     scans = load("coastal_cliff_04") + load("coastal_cliff_02")
@@ -390,14 +402,13 @@ def walls(random):
                 side * random.uniform(27, 34),
                 y + random.uniform(-10, 10),
                 random.uniform(0.7, 1.5),
-                -side * math.pi / 2 + random.uniform(-0.4, 0.4),
+                # Seen end on, the scans on the right show thin caps of rock.
+                (math.pi / 2 if side < 0 else -0.8) + random.uniform(-0.4, 0.4),
                 # The bank falls away under the front of the scan.
                 BURIED + 1.1,
             )
 
-    long = broken[0]
-    for x, y, scale in ((-60, 520, 9), (40, 600, 11), (120, 500, 8), (-150, 560, 10)):
-        place(long, x, y, scale, random.uniform(-0.4, 0.4), BURIED)
+    mesas(broken[0], scans[0], scans[-1])
 
 
 def clear_path(rocks, path, room=8.0, low=0.8):
@@ -427,7 +438,9 @@ def heap(center, reach, rings, spokes):
 
             rise = 0.17 * reach * (1 - out**2) ** 1.5
             rise *= 1 + 0.7 * noise.noise(Vector((x, y, 5)) * 1.3)
-            points.append((x, y, height(x, y) + rise - 0.05 * out))
+            # The far ground lies lower than `height`, and a rim above it would
+            # leave a black gap.
+            points.append((x, y, height(x, y) + rise - 0.5 * out**8))
     return points
 
 

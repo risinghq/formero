@@ -164,6 +164,27 @@ def glow(name, color, strength):
     return paint.material
 
 
+def furnace(name, color, strength):
+    """The fire seen down a nozzle: hot in the middle, behind its flame holder."""
+    paint = Paint(name, (0, 0, 0, 1))
+    split = paint.tree.nodes.new("ShaderNodeSeparateXYZ")
+    paint.tree.links.new(paint.place, split.inputs[0])
+    across, up = split.outputs["X"], split.outputs["Z"]
+    square = paint.math(
+        "ADD", paint.math("MULTIPLY", across, across), paint.math("MULTIPLY", up, up)
+    )
+    radius = paint.math("SQRT", square)
+
+    heat = paint.ramp(radius, 0.1, 0.9, 1.0, 0.1)
+    off_ring = paint.math("ABSOLUTE", paint.math("ADD", radius, -0.5))
+    heat = paint.math("MULTIPLY", heat, paint.ramp(off_ring, 0.03, 0.09, 0.3, 1.0))
+
+    paint.set("Base Color", (0, 0, 0, 1))
+    paint.set("Emission Color", color)
+    paint.set("Emission Strength", paint.ramp(heat, 0, 1, 0, strength))
+    return paint.material
+
+
 def cloth(name, color, size=1.0):
     paint = Paint(name, color, 0.75)
     paint.set("Base Color", color)
@@ -242,7 +263,7 @@ def aircraft():
         "rubber": cloth("Rubber", (0.022, 0.021, 0.02, 1)),
         "glass": glass(),
         "visor": metal("Visor", (0.06, 0.035, 0.015, 1), 0.06),
-        "burn": glow("Engine burn", (1, 0.42, 0.14, 1), 28),
+        "burn": furnace("Engine burn", (1, 0.36, 0.1, 1), 12),
         "lamp": glow("Lamp", (0.55, 0.9, 1, 1), 2.5),
         "suit": cloth("Flight suit", (0.12, 0.09, 0.06, 1)),
         "helmet": enamel("Helmet", (0.5, 0.48, 0.44, 1), 0.6),

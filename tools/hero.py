@@ -28,7 +28,7 @@ LOOK = comp.Look(
     subject="Kestrel",
     fog=0.07,
     printed=-0.6,
-    exposure={"fire": 1, "flash": -3, "sky": 0.6},
+    exposure={"fire": 1, "flash": -3, "burner": -1.5, "sky": 0.6},
     tint={"fire": (1, 0.95, 0.05, 1), "sky": (1.5, 0.98, 0.8, 1)},
 )
 
@@ -106,11 +106,13 @@ def build(scene):
     hits = [hit.frame / FPS for hit in strikes]
 
     path = [flight.route(frame / FPS) for frame in range(0, FRAMES, 2)]
-    world.desert(scene, EYE, path)
+    # A shell leaves no rock standing where it lands.
+    world.desert(scene, EYE, path + [hit.place for hit in strikes])
     root, controls = aircraft(scene)
     flight.fly(root, controls, hits)
     camerawork.operate(scene, root, strikes)
     effects(scene, strikes)
+    blast.spare(root)
     passes.enable_passes(scene, 4, 420)
 
 
