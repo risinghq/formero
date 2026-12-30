@@ -7,6 +7,7 @@ from shot import blast, flight, world
 
 CACHE = Path("dist/effects/wake")
 SIZE = Vector((26, 124, 10))
+VOXEL = 0.3
 CENTER = Vector((-5.5, 60, 0))
 LENGTH = flight.FRAMES + 1
 BEHIND = 0.24
@@ -48,5 +49,5 @@ def simulate(random, voxel):
 
 
 def show(first):
-    material = blast.smoke("Jet wash", blast.DUST, 0.5)
+    material = blast.smoke("Jet wash", blast.DUST, 0.7, torn=2.0)
     return blast.cloud("Jet wash", CACHE, material, SIZE, first, LENGTH)

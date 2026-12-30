@@ -6,7 +6,9 @@ Run it with Blender from the repository root:
     blender -b --factory-startup --python tools/effects.py -- blast --look 6 14 30
 
 Each simulation leaves VDB files in `dist/effects/`. `--look` also renders
-those frames of it alone, in plain sunlight. `--voxel` sets the cell size in metres.
+those frames of it alone, in plain sunlight. `--keep` looks at the files of an
+earlier run and simulates nothing. `--voxel` sets the cell size in metres
+in place of the effect's own.
 """
 
 import argparse
@@ -58,15 +60,18 @@ def look(name, frames):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("effects", nargs="+", choices=EFFECTS)
-    parser.add_argument("--voxel", type=float, default=0.3)
+    parser.add_argument("--voxel", type=float)
     parser.add_argument("--look", type=int, nargs="*", default=[])
+    parser.add_argument("--keep", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 
     for name in options.effects:
-        began = time.time()
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        EFFECTS[name].simulate(Random(5), options.voxel)
-        print("BAKED", name, round(time.time() - began), "s")
+        if not options.keep:
+            began = time.time()
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            effect = EFFECTS[name]
+            effect.simulate(Random(5), options.voxel or effect.VOXEL)
+            print("BAKED", name, round(time.time() - began), "s")
         if options.look:
             look(name, options.look)
 

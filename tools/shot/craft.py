@@ -88,6 +88,8 @@ FIN = airfoil(
         (1.7, 0.72, 1.3, 0, 0.03),
     ]
 )
+# Where the fan turns along Y: close behind the lip, so a side view still sees it.
+FAN = -0.28
 # A wheel bay is (start u, end u, half width in v) on the belly.
 NOSE_BAY = (0.2, 0.405, 0.04)
 MAIN_BAY = (0.25, 0.62, 0.05)
@@ -121,13 +123,13 @@ def armour(shell, surface, areas, sizes, finish, sides=(False,)):
         for plate in divide(random, surface, area, *sizes):
             kind = random.random()
             for mirror in sides:
-                if kind < 0.035:
+                if kind < 0.07:
                     shell.clutter(surface, plate, 9, 0.05, mirror)
                     continue
-                if kind < 0.085:
+                if kind < 0.13:
                     louvers(shell, surface, plate, mirror)
                     continue
-                lift = 0.014 if kind > 0.9 else 0.004 * random.random()
+                lift = 0.022 if kind > 0.82 else 0.004 * random.random()
                 shell.plate(surface, plate, finish(plate), lift=lift, mirror=mirror)
                 shell.rivets(surface, plate, lift, mirror)
 
@@ -207,7 +209,7 @@ def hull(random, root, finishes):
     start, end, width = NOSE_BAY
     bands += [(0, 0.1, 0, 0.13), (0.1, 0.155, 0, 0.13), (0.155, start, 0, 0.13)]
     bands += [(start, end, width, 0.13), (end, 0.55, 0, 0.13), (0.55, 1, 0, 0.13)]
-    armour(shell, FUSELAGE, bands, (1.5, 0.24), colour, both)
+    armour(shell, FUSELAGE, bands, (0.9, 0.17), colour, both)
 
     core(shell, SPINE)
     shell.cap(SPINE, 0, -0.045, "structure", -1)
@@ -218,6 +220,8 @@ def hull(random, root, finishes):
     shell.clutter(SPINE, (0.7, 1, 0.42, 0.58), 14, 0.11)
 
     machinery(shell, both)
+    for mirror in both:
+        shell.clutter(FUSELAGE, (0.58, 0.92, 0.02, 0.12), 18, 0.12, mirror)
     shell.build("Hull", airframe, finishes)
     cockpit(random, airframe, finishes)
     gear.doors(random, airframe, finishes, FUSELAGE, NOSE_BAY, "N")
@@ -350,9 +354,9 @@ def engine(random, airframe, finishes, side):
     for u in lengths:
         low = width if u == (start, end) else 0
         bands += [(*u, low, 0.16), (*u, 0.84, 1 - low)]
-    armour(shell, NACELLE, bands, (1.3, 0.24), colour, (mirror,))
+    armour(shell, NACELLE, bands, (0.85, 0.17), colour, (mirror,))
     shell.plate(NACELLE, (0, 0.07, 0, 1), "steel", 0, 0.012, 0.05, mirror)
-    inside_out(shell, DUCT, "structure", mirror)
+    inside_out(shell, DUCT, "slate", mirror)
     shell.clutter(NACELLE, (0.65, 0.95, 0.9, 0.98), 12, 0.12, mirror)
 
     for petal in range(16):
@@ -362,10 +366,12 @@ def engine(random, airframe, finishes, side):
         )
     inside_out(shell, NOZZLE, "heated", mirror)
     shell.cap(NOZZLE, 0.3, -0.05, "burn", 1, mirror)
+    # Without a bulkhead the burner shines forward and out of the plate gaps.
+    shell.cap(NOZZLE, 0, -0.01, "structure", -1, mirror)
     shell.build(f"Nacelle{side}", pod, finishes)
 
     fan = joint(
-        f"Intake{side}", (side * 1.47, -0.12, 0), pod, turn=f"{side * 360} * spin"
+        f"Intake{side}", (side * 1.47, FAN, 0), pod, turn=f"{side * 360} * spin"
     )
     rotor(random, finishes, fan, side)
 
@@ -390,9 +396,9 @@ def inside_out(shell, surface, finish, mirror):
 
 def rotor(random, finishes, fan, side):
     shell = Shell(random)
-    axis = np.array([side * 1.47, -0.12, 0.0])
-    for index in range(22):
-        turn = 2 * math.pi * index / 22
+    axis = np.array([side * 1.47, FAN, 0.0])
+    for index in range(18):
+        turn = 2 * math.pi * index / 18
 
         def blade(u, v, turn=turn):
             u, v = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
@@ -405,19 +411,21 @@ def rotor(random, finishes, fan, side):
                 [radius * np.cos(angle), depth, radius * np.sin(angle)], axis=-1
             )
 
-        shell.plate(blade, (0, 1, 0, 1), "steel", 0, 0, 0.006)
+        # Bare steel mirrors the dark duct and disappears in it.
+        shell.plate(blade, (0, 1, 0, 1), "armour", 0, 0, 0.006)
     spinner = body(
         [
-            (-0.42, 0.02, 0.02, 0, 2),
-            (-0.34, 0.12, 0.12, 0, 2),
-            (-0.2, 0.21, 0.21, 0, 2),
-            (-0.05, 0.25, 0.25, 0, 2),
+            (FAN - 0.3, 0.02, 0.02, 0, 2),
+            (FAN - 0.22, 0.12, 0.12, 0, 2),
+            (FAN - 0.08, 0.21, 0.21, 0, 2),
+            (FAN + 0.07, 0.25, 0.25, 0, 2),
         ],
         side * 1.47,
     )
     shell.plate(spinner, (0, 1, 0, 1), "slate", 0, 0, 0)
     shell.plate(spinner, (0.45, 0.6, 0, 1), "accent", 0, 0.003, 0)
-    back = body([(0.02, 1, 1, 0, 2), (0.08, 1, 1, 0, 2)], side * 1.47)
+    behind = [(FAN + 0.14, 1, 1, 0, 2), (FAN + 0.2, 1, 1, 0, 2)]
+    back = body(behind, side * 1.47)
     shell.cap(back, 0, 0, "structure", -1)
     shell.build(f"Fan{side}", fan, finishes)
 
@@ -449,12 +457,12 @@ def wing(random, airframe, finishes, side):
             for u0, u1 in ((0, 0.4), (0.4, 0.8), (0.8, 0.9), (0.9, 1))
             for v0, v1 in ((0.03, 0.42), (0.42, 0.58), (0.58, 0.97))
         ],
-        (1.25, 0.24),
+        (0.85, 0.17),
         colour,
         (mirror,),
     )
     shell.cap(WING, 1, 0.0, "slate", 1, mirror)
-    shell.block(WING, 0.985, 0.5, (0.08, 0.16, 0.04), "lamp", 0.0, mirror)
+    shell.block(WING, 0.985, 0.5, (0.05, 0.07, 0.03), "lamp", 0.0, mirror)
     for u in (0.16, 0.42, 0.68):
         shell.block(WING, u, 0.1, (0.09, 0.42, 0.09), "slate", 0.0, mirror)
     shell.build(f"Wing{side}", pivot, finishes)

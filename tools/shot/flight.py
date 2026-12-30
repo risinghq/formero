@@ -91,7 +91,8 @@ def fly(root, controls, shocks):
         root.keyframe_insert("rotation_quaternion", frame=frame)
 
         surge = ease(2.0, 2.5, second)
-        controls["spin"] = second * 13
+        # Faster than this, the shutter smears the blades into a plain disc.
+        controls["spin"] = second * 1.6
         controls["throttle"] = 0.55 + 0.45 * surge
         controls["sweep"] = 0.45 * ease(2.2, 3.4, second)
         for name in ("spin", "throttle", "sweep"):

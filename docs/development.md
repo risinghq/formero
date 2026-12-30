@@ -52,8 +52,8 @@ blender -b --factory-startup --python tools/hero.py -- 54 66 --steps
 
 [effects.py](../tools/effects.py) simulates one shell strike and the dust behind
 the jets, and leaves about 350 MB of VDB files in `dist/effects/`. `--look 4 9 16`
-also renders those frames of an effect alone. The shot plays the one strike
-several times, each with its own frame, place, size and turn, so you can move a
+also renders those frames of an effect alone, and `--keep` does so without
+baking. The shot plays the one strike several times, each with its own frame, place, size and turn, so you can move a
 strike without baking again. The dust follows the flight path: bake `wake` again
 after you change it.
 
@@ -63,11 +63,13 @@ sideways push the pilot asks for.
 would, and shakes it when the sound of a strike arrives.
 
 Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`. The EXR
-keeps the sun, the sky, the engines and the fire apart, with distance and object
-masks. [comp.py](../tools/shot/comp.py) denoises each light, sets its exposure
-and tint, adds them, and applies the layers of `STACK` in order. Every layer is one node group: mute it in
-Blender to see the frame without it. `--steps` writes one still per layer.
-`--finish` applies the layers again to frames you already rendered.
+keeps the sun, the sky, the engines, the fire and the light of the blasts apart,
+with distance and object masks. [comp.py](../tools/shot/comp.py) denoises each
+light, sets its exposure and tint, adds them, and applies the layers of `STACK`
+in order. Every layer is one node group: mute it in Blender to see the frame
+without it. `--steps` writes one still per layer. `--finish` applies the layers
+again to frames you already rendered, in about a minute, so set the light and
+the grade in the `LOOK` of `hero.py` this way.
 
 The film Kestrel is a denser aircraft than the web model, with the same outline
 and joint names. [craft.py](../tools/shot/craft.py) describes each part as a

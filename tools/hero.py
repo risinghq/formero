@@ -26,8 +26,10 @@ from shot.flight import EYE, FPS, FRAMES
 OUT = Path("dist/hero").resolve()
 LOOK = comp.Look(
     subject="Kestrel",
-    exposure={"fire": -1.6},
-    tint={"fire": (1, 0.93, 0.03, 1)},
+    fog=0.07,
+    printed=-0.6,
+    exposure={"fire": 1, "flash": -4.3, "sky": 0.6},
+    tint={"fire": (1, 0.95, 0.05, 1), "sky": (1.5, 0.98, 0.8, 1)},
 )
 
 
@@ -66,9 +68,14 @@ def stage():
     scene.render.resolution_y = 1080
     scene.render.engine = "CYCLES"
     scene.render.use_motion_blur = True
-    scene.render.motion_blur_shutter = 0.5
+    scene.render.motion_blur_shutter = 0.35
     scene.cycles.max_bounces = 6
     scene.cycles.volume_bounces = 1
+    # Unbiased sampling leaves noise in thin smoke that the denoiser tears into
+    # flakes. Steps this coarse still look the same as the finest.
+    scene.cycles.volume_biased = True
+    scene.cycles.volume_step_rate = 8
+    scene.cycles.volume_max_steps = 128
     scene.cycles.sample_clamp_indirect = 8
     scene.view_settings.view_transform = "AgX"
     return scene
@@ -77,6 +84,7 @@ def stage():
 def build(scene):
     # The shells walk up the wash behind the aircraft and just miss it.
     strikes = [
+        strike(8, -4, 118, 2.0, 1.1),
         strike(20, -7, 92, 2.4, 0.0),
         strike(34, 10, 72, 2.2, 2.1),
         strike(47, 1.5, 54, 2.0, 4.0),

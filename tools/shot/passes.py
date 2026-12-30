@@ -2,7 +2,7 @@
 
 import bpy
 
-LIGHTS = ("sun", "sky", "bounce", "engine", "fire")
+LIGHTS = ("sun", "sky", "bounce", "engine", "fire", "flash")
 
 
 def use_light(scene, owner, name):

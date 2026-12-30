@@ -102,14 +102,14 @@ class Paint:
 def enamel(name, color, wear=1.0):
     """Sprayed armour: chipped edges, soot in the gaps, streaks down the flow."""
     paint = Paint(name, color)
-    shade = tuple(channel * 0.62 for channel in color[:3]) + (1,)
+    shade = tuple(channel * 0.42 for channel in color[:3]) + (1,)
     base = blend(paint.tree, paint.tone(), shade, color)
     faded = paint.ramp(paint.noise(1.1), 0.35, 0.7)
     base = blend(paint.tree, paint.math("MULTIPLY", faded, 0.3), base, DUST)
 
     streaks = paint.ramp(paint.noise(9, 4, (1, 0.07, 1)), 0.52, 0.74)
-    soot = paint.math("MULTIPLY", streaks, 0.75 * wear)
-    soot = paint.math("ADD", soot, paint.math("MULTIPLY", paint.recesses(0.12), 0.8))
+    soot = paint.math("MULTIPLY", streaks, 0.35 * wear)
+    soot = paint.math("ADD", soot, paint.math("MULTIPLY", paint.recesses(0.07), 0.7))
     base = blend(paint.tree, soot, base, (0.035, 0.026, 0.02, 1))
 
     flakes = paint.ramp(paint.noise(26, 8), 0.5, 0.56)
@@ -118,7 +118,7 @@ def enamel(name, color, wear=1.0):
     bare = paint.math("ADD", chips, paint.math("MULTIPLY", scars, 0.8 * wear))
     paint.set("Base Color", blend(paint.tree, bare, base, (0.2, 0.185, 0.17, 1)))
     paint.set("Metallic", bare)
-    paint.set("Roughness", paint.ramp(paint.noise(7, 8), 0.3, 0.7, 0.34, 0.62))
+    paint.set("Roughness", paint.ramp(paint.noise(7, 8), 0.3, 0.7, 0.24, 0.62))
     paint.bump(paint.noise(55, 6), 0.0012, 0.006)
     return paint.material
 
@@ -235,7 +235,7 @@ def aircraft():
         "glass": glass(),
         "visor": metal("Visor", (0.06, 0.035, 0.015, 1), 0.06),
         "burn": glow("Engine burn", (1, 0.42, 0.14, 1), 28),
-        "lamp": glow("Lamp", (0.55, 0.9, 1, 1), 7),
+        "lamp": glow("Lamp", (0.55, 0.9, 1, 1), 2.5),
         "suit": cloth("Flight suit", (0.12, 0.09, 0.06, 1)),
         "helmet": enamel("Helmet", (0.5, 0.48, 0.44, 1), 0.6),
     }

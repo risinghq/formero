@@ -5,6 +5,7 @@ in Blender (M) to see the frame without that layer.
 """
 
 from dataclasses import dataclass, field
+from functools import reduce
 
 import bpy
 from shot.passes import LIGHTS
@@ -16,17 +17,22 @@ LUMINANCE = (0.2126, 0.7152, 0.0722)
 
 @dataclass
 class Look:
-    """The creative settings of one shot. Exposures are in stops."""
+    """The creative settings of one shot. Exposures are in stops.
+
+    `sun_at` is the sun's place in the frame, 0 to 1 from the lower left. Leave
+    it empty when the sun is out of frame, and no beams are cast.
+    """
 
     exposure: dict = field(default_factory=dict)
     tint: dict = field(default_factory=dict)
     fog: float = 0.14
     fog_color: tuple = (0.86, 0.66, 0.5, 1)
-    sun_at: tuple = (0.8, 0.85)
+    sun_at: tuple | None = None
     flare: float = 0.25
     subject: str = ""
     grain: float = 0.035
     vignette: float = 0.3
+    printed: float = 0.0
 
 
 class Layer:
@@ -153,6 +159,10 @@ def fog(look, scale):
 def sun_flare(look, scale):
     """Spill the sun across the lens as soft beams. Lamps and glints cast none."""
     layer = Layer("Sun flare", ["Mist"])
+    if look.sun_at is None:
+        return layer.finish(layer.image)
+
+    # Mist sees through smoke, so a bright blast before the sky casts beams too.
     sky = layer.ramp(layer.source.outputs["Mist"], 0.97, 1)
     beams = layer.node(
         "CompositorNodeGlare",
@@ -242,13 +252,13 @@ def vignette(look, scale):
 
 
 def contrast(look, scale):
-    """Pivot contrast around middle grey in linear light."""
+    """Set the print's brightness, then its contrast, in linear light."""
     layer = Layer("Contrast")
     graded = layer.node("CompositorNodeColorBalance", {"Image": layer.image})
     graded.inputs["Type"].default_value = "Offset/Power/Slope (ASC-CDL)"
     named = {socket.identifier: socket for socket in graded.inputs}
-    named["Base Power"].default_value = 1.24
-    named["Base Slope"].default_value = 1.32
+    named["Base Power"].default_value = 1.36
+    named["Base Slope"].default_value = 1.5 * 2**look.printed
     return layer.finish(graded.outputs[0])
 
 
@@ -267,16 +277,17 @@ def grade(look, scale):
     dark = layer.math(
         "SUBTRACT", 1.0, layer.ramp(layer.luminance(layer.image), 0.02, 0.4)
     )
-    cooled = layer.mix("MULTIPLY", layer.image, (0.86, 1.0, 1.16, 1), dark)
-    toned = layer.node("CompositorNodeHueSat", {"Image": cooled, "Saturation": 0.92})
+    cooled = layer.mix("MULTIPLY", layer.image, (0.93, 1.0, 1.07, 1), dark)
+    toned = layer.node("CompositorNodeHueSat", {"Image": cooled, "Saturation": 1.02})
     return layer.finish(toned.outputs[0])
 
 
 def sharpening(look, scale):
     """Restore the fine edge the lens layer softened."""
     layer = Layer("Sharpening")
-    soft = layer.blur(layer.image, 1.4 * scale)
-    detail = layer.mix("SUBTRACT", layer.image, soft)
+    # A lamp far above white would ring black, so it counts as white here.
+    capped = layer.mix("DARKEN", layer.image, (1, 1, 1, 1))
+    detail = layer.mix("SUBTRACT", capped, layer.blur(capped, 1.4 * scale))
     return layer.finish(layer.mix("ADD", layer.image, detail, 0.45))
 
 
@@ -323,8 +334,12 @@ STACK = (
 
 
 def light_mix(tree, passes, look):
-    """Denoise each light alone, set its exposure and tint, and add them up."""
-    total = None
+    """Denoise each light alone and set its exposure and tint. Returns them by name.
+
+    The albedo and normal passes stay out of it. In dust and motion blur they
+    are noise themselves, and the denoiser draws that noise as worms.
+    """
+    lights = {}
     for name in LIGHTS:
         source = passes.outputs.get(f"Combined_{name}")
         if source is None:
@@ -333,8 +348,6 @@ def light_mix(tree, passes, look):
         clean = tree.nodes.new("CompositorNodeDenoise")
         clean.label = f"Clean {name}"
         tree.links.new(source, clean.inputs["Image"])
-        tree.links.new(passes.outputs["Denoising Albedo"], clean.inputs["Albedo"])
-        tree.links.new(passes.outputs["Denoising Normal"], clean.inputs["Normal"])
 
         level = tree.nodes.new("CompositorNodeExposure")
         level.label = f"{name.capitalize()} level"
@@ -342,9 +355,8 @@ def light_mix(tree, passes, look):
         tree.links.new(clean.outputs[0], level.inputs["Image"])
 
         tint = look.tint.get(name, (1, 1, 1, 1))
-        light = blend(tree, 1, level.outputs[0], tint, "MULTIPLY")
-        total = blend(tree, 1, total, light, "ADD") if total else light
-    return total
+        lights[name] = blend(tree, 1, level.outputs[0], tint, "MULTIPLY")
+    return lights
 
 
 def subject_matte(tree, image, layer, name):
@@ -374,7 +386,10 @@ def build(scene, exr, look):
             tree, image, scene.view_layers[0].name, look.subject
         )
 
-    current = light_mix(tree, passes, look)
+    lights = light_mix(tree, passes, look)
+    current = reduce(
+        lambda total, light: blend(tree, 1, total, light, "ADD"), lights.values()
+    )
     scale = scene.render.resolution_x * scene.render.resolution_percentage / 192000
     layers = []
     for make in STACK:

@@ -17,6 +17,7 @@ from shot.world import blend, height
 CACHE = Path("dist/effects/blast")
 LENGTH = 78
 SIZE = Vector((30, 30, 22))
+VOXEL = 0.22
 GRAVITY = Vector((0, 0, -9.8))
 DUST = (0.8, 0.62, 0.46, 1)
 EARTH = (0.6, 0.43, 0.3, 1)
@@ -117,7 +118,7 @@ def emitters(random):
     for index in range(60):
         turn = random.uniform(0, 2 * pi)
         lean = random.uniform(0.02, 1.1)
-        pace = random.uniform(5, 24) * (1 - 0.35 * lean)
+        pace = random.uniform(5, 15) * (1 - 0.35 * lean)
         speed = Vector((cos(turn) * lean, sin(turn) * lean, 1)).normalized() * pace
         place = (cos(turn) * 1.1, sin(turn) * 1.1, 0.5)
         radius = 0.15 + 0.5 * random.random() ** 2
@@ -196,8 +197,32 @@ def scale(tree, first, second, operation="MULTIPLY"):
     return node.outputs[0]
 
 
-def smoke(name, color, thickness, fire=0.0):
-    """Dust or smoke of one colour, lit from inside where it burns."""
+def ramp(tree, value, start, end):
+    """Zero below `start`, one above `end`, smooth between."""
+    node = tree.nodes.new("ShaderNodeMapRange")
+    node.interpolation_type = "SMOOTHSTEP"
+    node.inputs["From Min"].default_value = start
+    node.inputs["From Max"].default_value = end
+    tree.links.new(value, node.inputs["Value"])
+    return node.outputs[0]
+
+
+def clumps(tree, size, start, end):
+    """Detail finer than the simulation, as one in a clump and zero between."""
+    place = tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    noise = tree.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 1 / size
+    noise.inputs["Detail"].default_value = 5
+    tree.links.new(place, noise.inputs["Vector"])
+    return ramp(tree, noise.outputs[0], start, end)
+
+
+def smoke(name, color, thickness, fire=0.0, edge=(0, 0.01), torn=0.0):
+    """Dust or smoke of one colour, lit from inside where it burns.
+
+    `edge` is the density where a billow begins and where it is solid. `torn` is
+    the size in metres of the clumps that thin dust breaks into, or zero.
+    """
     material = bpy.data.materials.new(name)
     tree = material.node_tree
     tree.nodes.clear()
@@ -205,24 +230,28 @@ def smoke(name, color, thickness, fire=0.0):
     volume.inputs["Density Attribute"].default_value = ""
     volume.inputs["Anisotropy"].default_value = 0.35
     density = grid(tree, "density_noise")
-    tree.links.new(scale(tree, density, thickness), volume.inputs["Density"])
+    # The solver leaves a soft haze round each billow. Cutting it gives an edge.
+    solid = scale(tree, density, ramp(tree, density, *edge))
+    if torn:
+        solid = scale(tree, solid, clumps(tree, torn, 0.36, 0.62))
+    tree.links.new(scale(tree, solid, thickness), volume.inputs["Density"])
 
     # Few bounces are traced, so the dust is paler than the ground it came from.
     # The thick of it carries wet earth and soot.
-    thick = tree.nodes.new("ShaderNodeMapRange")
-    thick.inputs["From Min"].default_value = 0.35
-    thick.inputs["From Max"].default_value = 1.5
-    tree.links.new(density, thick.inputs["Value"])
     dark = tuple(channel * 0.3 for channel in color[:3]) + (1,)
-    tone = blend(tree, thick.outputs[0], color, dark)
+    tone = blend(tree, ramp(tree, density, 0.35, 1.5), color, dark)
     tree.links.new(tone, volume.inputs["Color"])
     volume.inputs["Emission Strength"].default_value = 0
 
     if fire:
-        flame = grid(tree, "flame_noise")
+        # Cold soot breaks the fire's surface, so bright cells show between dark ones.
+        crust = clumps(tree, 1.1, 0.44, 0.6)
+        flame = scale(tree, grid(tree, "flame_noise"), crust)
+        # The fuel's first frames burn many times hotter and would show as a dome.
+        flame = scale(tree, flame, 1, "MINIMUM")
         heat = blend(tree, flame, EMBER, FLAME)
         tree.links.new(heat, volume.inputs["Emission Color"])
-        glow = scale(tree, scale(tree, flame, 2.4, "POWER"), fire)
+        glow = scale(tree, scale(tree, flame, 3.2, "POWER"), fire)
         tree.links.new(glow, volume.inputs["Emission Strength"])
 
     output = tree.nodes.new("ShaderNodeOutputMaterial")
@@ -250,26 +279,38 @@ def cloud(name, folder, material, size, first, length):
 
 
 def show(first):
-    material = smoke("Blast", EARTH, 1.7, 9)
+    material = smoke("Blast", EARTH, 5, 26, (0.08, 0.5))
     return cloud("Blast", CACHE, material, SIZE, first, LENGTH)
 
 
+def skirt(hit):
+    """The same strike pressed flat and wide: the dust its shock lifts."""
+    holder = cloud(
+        "Skirt", CACHE, smoke("Skirt", EARTH, 1.2, torn=2.5), SIZE, hit.frame, LENGTH
+    )
+    # Dust paler than the smoke would read as haze and leave the blast in the air.
+    holder.location = hit.place - Vector((0, 2 * hit.size, 0))
+    holder.scale = Vector((1.8, 1.5, 0.4)) * hit.size
+    holder.rotation_euler.z = hit.turn + 1.7
+
+
 def flash(scene, strike):
-    """The fire's own light on the ground, the dust and the aircraft."""
+    """The fire's own light on the ground, the rocks and the aircraft."""
     light = bpy.data.lights.new("Blast light", "POINT")
     light.color = (1, 0.52, 0.2)
     light.shadow_soft_size = 1.6
-    # In full strength it would wash the flames out of their own dust.
-    light.volume_factor = 0.12
     lamp = bpy.data.objects.new("Blast light", light)
     lamp.location = strike.place + Vector((0, 0, 1.5 * strike.size))
     lamp.visible_camera = False
+    # It stands inside the smoke and would light it as a white dome. Cycles
+    # ignores the light's own `volume_factor`.
+    lamp.visible_volume_scatter = False
     scene.collection.objects.link(lamp)
-    use_light(scene, lamp, "fire")
+    use_light(scene, lamp, "flash")
 
     for frame in range(-1, 29):
         light.energy = (
-            0 if frame in (-1, 28) else 4e4 * strike.size**2 * exp(-frame / 5)
+            0 if frame in (-1, 28) else 1.6e5 * strike.size**2 * exp(-frame / 5)
         )
         light.keyframe_insert("energy", frame=strike.frame + frame)
 
@@ -308,5 +349,6 @@ def strike(random, scene, hit, rocks):
     holder.scale = [hit.size] * 3
     holder.rotation_euler.z = hit.turn
     use_light(scene, holder.children[0], "fire")
+    skirt(hit)
     flash(scene, hit)
     fling(random, scene, hit, rocks, 90)

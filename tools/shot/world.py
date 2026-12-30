@@ -12,7 +12,10 @@ from shot.assets import STORE
 from shot.passes import use_light
 
 SUN = Euler((math.radians(62), 0, math.radians(112)))
-DUST = (0.4, 0.28, 0.2, 1)
+DUST = (0.4, 0.25, 0.16, 1)
+
+# The scans come from grey granite. This stain turns them to iron-red sandstone.
+RUST = (1, 0.66, 0.44, 1)
 
 
 def height(x, y):
@@ -86,7 +89,7 @@ def sand():
         texture(tree, "rocky_trail_02", "diffuse", broad),
     )
     tone = blend(
-        tree, patches(tree, coords, 21), (1.0, 0.93, 0.84, 1), (0.8, 0.7, 0.61, 1)
+        tree, patches(tree, coords, 21), (1.0, 0.84, 0.68, 1), (0.8, 0.61, 0.47, 1)
     )
     tree.links.new(blend(tree, 1, color, tone, "MULTIPLY"), shader.inputs["Base Color"])
 
@@ -152,7 +155,7 @@ def settle_dust(material, amount):
     cover.inputs["To Max"].default_value = amount
     tree.links.new(split.outputs["Z"], cover.inputs["Value"])
 
-    scan = socket.links[0].from_socket
+    scan = blend(tree, 1, socket.links[0].from_socket, RUST, "MULTIPLY")
     tree.links.new(blend(tree, cover.outputs[0], scan, DUST), socket)
 
 
@@ -289,6 +292,24 @@ def lights(scene):
     use_light(scene, world, "sky")
 
 
+def shade(random, eye):
+    """Shadow the ground at the lens with a ragged flag out of frame."""
+    toward_sun = Vector((0, 0, 1))
+    toward_sun.rotate(SUN)
+    middle = Vector((eye[0] - 1, eye[1] + 2.5, 0)) + toward_sun * 30
+    rim = []
+    for step in range(48):
+        turn = math.tau * step / 48
+        reach = random.uniform(0.75, 1.15)
+        rim.append(middle + Vector((9 * math.cos(turn), 4 * math.sin(turn), 0)) * reach)
+
+    mesh = bpy.data.meshes.new("Flag")
+    mesh.from_pydata(rim, [], [range(48)])
+    flag = bpy.data.objects.new("Flag", mesh)
+    flag.visible_camera = flag.visible_diffuse = flag.visible_glossy = False
+    bpy.context.collection.objects.link(flag)
+
+
 def air():
     """Fill the canyon with thin dust so sunlight and shadow show in depth."""
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 260, 30))
@@ -299,7 +320,7 @@ def air():
     tree = material.node_tree
     tree.nodes.clear()
     volume = tree.nodes.new("ShaderNodeVolumeScatter")
-    volume.inputs["Density"].default_value = 0.0021
+    volume.inputs["Density"].default_value = 0.0013
     volume.inputs["Anisotropy"].default_value = 0.55
     volume.inputs["Color"].default_value = (1, 0.86, 0.74, 1)
     output = tree.nodes.new("ShaderNodeOutputMaterial")
@@ -328,11 +349,13 @@ def desert(scene, eye):
     near = ((eye[0] - 9, eye[0] + 9), (eye[1] + 0.8, eye[1] + 26))
     scatter(random, boulders, 90, wash, (0.3, 1.5), (0, eye[1] + 14, 9), 0.2)
     scatter(random, load("namaqualand_boulders_01", 0.5), 60, wash, (0.6, 1.8), clear)
-    scatter(random, load("namaqualand_rocks_01", 0.75), 900, near, (0.5, 1.7))
-    scatter(
-        random, load("namaqualand_stones_01", 0.75), 1700, near, (0.5, 1.6), None, 0.01
-    )
+    rocks = load("namaqualand_rocks_01", 0.75)
+    stones = load("namaqualand_stones_01", 0.75)
+    scatter(random, rocks, 420, near, (0.3, 2.2), None, 0.1)
+    scatter(random, stones, 1300, near, (0.4, 1.6), None, 0.03)
+    scatter(random, stones, 5000, near, (0.1, 0.4), None, 0.02)
     scatter(random, shrubs, 130, wash, (0.6, 1.6), clear, 0.02)
     scatter(random, load("dry_branches_medium_01"), 26, near, (0.5, 1.0), clear, 0.02)
     lights(scene)
+    shade(random, eye)
     air()
