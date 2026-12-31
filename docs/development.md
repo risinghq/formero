@@ -82,7 +82,7 @@ Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`, in a
 folder named after its shot. The EXR keeps the sun, the sky, the flames, the
 light the flames throw, the fire and the light of the blasts apart, with masks
 for distance, objects and hot air.
-[comp.py](../tools/shot/comp.py) denoises each light, sets its exposure and tint, adds them, and applies the layers of `STACK`
+[comp.py](../tools/shot/comp.py) denoises each light, sets its exposure and tint, colors the fire by its brightness, adds them, and applies the layers of `STACK`
 in order. Every layer is one node group: mute it in Blender to see the frame
 without it. `--steps` writes one still per layer. `--finish` applies the layers
 again to frames you already rendered, in about a minute, so set the light and

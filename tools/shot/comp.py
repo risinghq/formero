@@ -32,10 +32,13 @@ class Look:
     `sun_at` is the sun's place in the frame, 0 to 1 from the lower left. Leave
     it empty when the sun is out of frame, and no beams are cast. `stack` is the
     layers to apply, in order. Without one the shot gets the filmed `STACK`.
+    `flame` is the colour of fire by its brightness, as (stops, colour) pairs from
+    dim to bright.
     """
 
     exposure: dict = field(default_factory=dict)
     tint: dict = field(default_factory=dict)
+    flame: tuple = ()
     fog: float = 0.14
     fog_color: tuple = (0.86, 0.66, 0.5, 1)
     sun_at: tuple | None = None
@@ -470,6 +473,26 @@ STACK = (
 )
 
 
+def flame_color(stops):
+    """Color fire by its brightness alone: deep red, then orange, then pale yellow.
+
+    Soot dims a hot flame without cooling its hue, and a dim yellow looks olive.
+    """
+    layer = Layer("Flame color")
+    light = layer.luminance(layer.image)
+    level = layer.math("LOGARITHM", layer.math("ADD", light, 1e-5), 2)
+
+    first, last = stops[0][0], stops[-1][0]
+    ramp = layer.node("ShaderNodeValToRGB")
+    span = layer.math("DIVIDE", layer.math("SUBTRACT", level, first), last - first)
+    layer.plug(ramp.inputs[0], span)
+    marks = ramp.color_ramp.elements
+    marks[0].color, marks[1].color = stops[0][1], stops[-1][1]
+    for level, color in stops[1:-1]:
+        marks.new((level - first) / (last - first)).color = color
+    return layer.finish(layer.mix("MULTIPLY", ramp.outputs[0], light))
+
+
 def light_mix(tree, passes, look):
     """Denoise each light alone and set its exposure and tint. Returns them by name.
 
@@ -491,8 +514,15 @@ def light_mix(tree, passes, look):
         level.inputs["Exposure"].default_value = look.exposure.get(name, 0.0)
         tree.links.new(clean.outputs[0], level.inputs["Image"])
 
+        color = level.outputs[0]
+        if name == "fire" and look.flame:
+            flame = tree.nodes.new("CompositorNodeGroup")
+            flame.node_tree = flame_color(look.flame)
+            tree.links.new(color, flame.inputs["Image"])
+            color = flame.outputs["Image"]
+
         tint = look.tint.get(name, (1, 1, 1, 1))
-        lights[name] = blend(tree, 1, level.outputs[0], tint, "MULTIPLY")
+        lights[name] = blend(tree, 1, color, tint, "MULTIPLY")
     return lights
 
 
