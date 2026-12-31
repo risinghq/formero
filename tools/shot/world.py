@@ -12,17 +12,21 @@ from shot.assets import STORE
 from shot.passes import use_light
 
 SUN = Euler((math.radians(62), 0, math.radians(112)))
-DUST = (0.4, 0.25, 0.16, 1)
+# Measured on photographs of Death Valley: the ground there is a pale buff with a
+# saturation near 0.2. Warmth in the picture comes from the sun, not the dirt.
+DUST = (0.36, 0.3, 0.235, 1)
 
-# The scans come from grey granite. This stain turns them to iron-red sandstone.
-RUST = (1, 0.66, 0.44, 1)
+# The scans come from grey granite. Iron stains some rocks and leaves others, so
+# each one takes its own mix of these two.
+RUST = (0.84, 0.76, 0.66, 1)
+GREY = (0.62, 0.61, 0.6, 1)
 
 # The cliff scans are open shells with a ragged lower rim. This share of a metre
 # per unit of scale puts the rim underground.
 BURIED = 1.9
 
 # Each tier of the canyon: where its face stands, how high its foot is above the
-# ground, how large its scans are, and the share of its length that has fallen.
+# ground, how large its scans are, and how much of its height has worn away.
 # The sun stands low over the right wall, so a tall one would shade the wash.
 TIERS = {
     -1: (
@@ -76,54 +80,96 @@ def blend(tree, factor, first, second, mode="MIX"):
     return next(socket for socket in node.outputs if socket.enabled)
 
 
-def patches(tree, coords, size):
+def smooth_range(tree, value, start, end, low=0.0, high=1.0):
+    node = tree.nodes.new("ShaderNodeMapRange")
+    node.interpolation_type = "SMOOTHSTEP"
+    limits = {"From Min": start, "From Max": end, "To Min": low, "To Max": high}
+    for name, number in limits.items():
+        node.inputs[name].default_value = number
+    tree.links.new(value, node.inputs["Value"])
+    return node.outputs[0]
+
+
+def patches(tree, coords, size, start=0.42, end=0.58):
+    """Ragged areas `size` metres wide. A higher `start` makes them rarer."""
     node = tree.nodes.new("ShaderNodeTexNoise")
     node.inputs["Scale"].default_value = 1 / size
     node.inputs["Detail"].default_value = 6
     tree.links.new(coords, node.inputs["Vector"])
-    ramp = tree.nodes.new("ShaderNodeMapRange")
-    ramp.interpolation_type = "SMOOTHSTEP"
-    ramp.inputs["From Min"].default_value = 0.42
-    ramp.inputs["From Max"].default_value = 0.58
-    tree.links.new(node.outputs[0], ramp.inputs["Value"])
-    return ramp.outputs[0]
+    return smooth_range(tree, node.outputs[0], start, end)
+
+
+def reckon(tree, operation, first, second=0.0):
+    node = tree.nodes.new("ShaderNodeMath")
+    node.operation = operation
+    for socket, value in zip(node.inputs, (first, second), strict=False):
+        if isinstance(value, bpy.types.NodeSocket):
+            tree.links.new(value, socket)
+        else:
+            socket.default_value = value
+    return node.outputs[0]
+
+
+def tyre_tracks(tree, coords):
+    """Two ruts that wind up the wash, worn away here and there."""
+    split = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(coords, split.inputs[0])
+    bend = reckon(tree, "SINE", reckon(tree, "DIVIDE", split.outputs["Y"], 15))
+    middle = reckon(tree, "MULTIPLY", bend, 2.4)
+    across = reckon(tree, "SUBTRACT", split.outputs["X"], middle)
+    from_middle = reckon(tree, "ABSOLUTE", across)
+    from_rut = reckon(tree, "ABSOLUTE", reckon(tree, "SUBTRACT", from_middle, 0.82))
+    rut = smooth_range(tree, from_rut, 0.1, 0.2, 1, 0)
+    return reckon(tree, "MULTIPLY", rut, patches(tree, coords, 5, 0.36, 0.5))
 
 
 def sand():
-    """Mix two scans laid at unrelated sizes, so neither repeats visibly."""
+    """Ground with a history: gravel, dried mud, stains and tyre tracks.
+
+    The scans lie at unrelated sizes, so none of them repeats visibly.
+    """
     material = bpy.data.materials.new("Wash")
     tree = material.node_tree
     shader = tree.nodes["Principled BSDF"]
     coords = tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
     fine = scaled(tree, coords, 2.48, 0.0)
     broad = scaled(tree, coords, 5.3, 0.9)
-    mask = patches(tree, coords, 3.5)
+    dried = scaled(tree, coords, 3.1, 0.4)
+    trail = patches(tree, coords, 3.5)
+    mud = patches(tree, coords, 7, 0.52, 0.57)
+    tracks = tyre_tracks(tree, coords)
 
-    color = blend(
-        tree,
-        mask,
-        texture(tree, "gravelly_sand", "diffuse", fine),
-        texture(tree, "rocky_trail_02", "diffuse", broad),
-    )
+    def surface(short):
+        loose = blend(
+            tree,
+            trail,
+            texture(tree, "gravelly_sand", short, fine),
+            texture(tree, "rocky_trail_02", short, broad),
+        )
+        return blend(
+            tree, mud, loose, texture(tree, "mud_cracked_dry_03", short, dried)
+        )
+
+    muted = tree.nodes.new("ShaderNodeHueSaturation")
+    muted.inputs["Saturation"].default_value = 0.6
+    tree.links.new(surface("diffuse"), muted.inputs["Color"])
+    # Old floods leave pale silt, dark gravel and a little iron.
     tone = blend(
-        tree, patches(tree, coords, 21), (1.0, 0.84, 0.68, 1), (0.8, 0.61, 0.47, 1)
+        tree, patches(tree, coords, 21), (1.0, 0.95, 0.86, 1), (0.62, 0.57, 0.53, 1)
     )
-    tree.links.new(blend(tree, 1, color, tone, "MULTIPLY"), shader.inputs["Base Color"])
+    iron = patches(tree, coords, 11, 0.54, 0.7)
+    tone = blend(tree, iron, tone, (0.82, 0.6, 0.44, 1))
+    stain = patches(tree, coords, 1.3, 0.55, 0.72)
+    tone = blend(tree, reckon(tree, "MULTIPLY", stain, 0.4), tone, (0.4, 0.36, 0.34, 1))
+    tone = blend(
+        tree, reckon(tree, "MULTIPLY", tracks, 0.45), tone, (0.45, 0.4, 0.36, 1)
+    )
+    color = blend(tree, 1, muted.outputs[0], tone, "MULTIPLY")
+    tree.links.new(color, shader.inputs["Base Color"])
+    tree.links.new(surface("rough"), shader.inputs["Roughness"])
 
-    rough = blend(
-        tree,
-        mask,
-        texture(tree, "gravelly_sand", "rough", fine),
-        texture(tree, "rocky_trail_02", "rough", broad),
-    )
-    tree.links.new(rough, shader.inputs["Roughness"])
-
-    relief = blend(
-        tree,
-        mask,
-        texture(tree, "gravelly_sand", "height", fine),
-        texture(tree, "rocky_trail_02", "height", broad),
-    )
+    pressed = reckon(tree, "MULTIPLY", tracks, 0.8)
+    relief = reckon(tree, "SUBTRACT", surface("height"), pressed)
     bump = tree.nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 0.07
     tree.links.new(relief, bump.inputs["Height"])
@@ -212,16 +258,26 @@ def strata(material):
 
     tones = tree.nodes.new("ShaderNodeValToRGB")
     tones.color_ramp.elements[0].position = 0.36
-    tones.color_ramp.elements[0].color = (0.5, 0.36, 0.3, 1)
+    tones.color_ramp.elements[0].color = (0.36, 0.31, 0.29, 1)
     tones.color_ramp.elements[1].position = 0.66
-    tones.color_ramp.elements[1].color = (1, 0.94, 0.86, 1)
-    middle = tones.color_ramp.elements.new(0.5)
-    middle.color = (0.82, 0.6, 0.48, 1)
+    tones.color_ramp.elements[1].color = (1, 0.95, 0.87, 1)
+    for position, bed in (
+        (0.45, (0.62, 0.59, 0.57, 1)),
+        (0.51, (0.84, 0.64, 0.5, 1)),
+        (0.57, (0.7, 0.66, 0.6, 1)),
+    ):
+        tones.color_ramp.elements.new(position).color = bed
     tree.links.new(layers.outputs[0], tones.inputs["Fac"])
     color = shader.inputs["Base Color"]
-    tree.links.new(
-        blend(tree, 1, color.links[0].from_socket, tones.outputs[0], "MULTIPLY"), color
-    )
+    bedded = blend(tree, 1, color.links[0].from_socket, tones.outputs[0], "MULTIPLY")
+
+    # Water runs down a face and leaves a dark varnish in long streaks.
+    streaks = tree.nodes.new("ShaderNodeMapping")
+    streaks.inputs["Scale"].default_value = (1, 1, 0.12)
+    tree.links.new(place, streaks.inputs["Vector"])
+    varnish = patches(tree, streaks.outputs[0], 3.2, 0.5, 0.68)
+    varnish = reckon(tree, "MULTIPLY", varnish, 0.6)
+    tree.links.new(blend(tree, varnish, bedded, (0.07, 0.058, 0.052, 1)), color)
 
     ledges = tree.nodes.new("ShaderNodeBump")
     ledges.inputs["Distance"].default_value = 1.2
@@ -281,7 +337,9 @@ def settle_dust(material, amount):
     cover.inputs["To Max"].default_value = amount
     tree.links.new(split.outputs["Z"], cover.inputs["Value"])
 
-    scan = blend(tree, 1, socket.links[0].from_socket, RUST, "MULTIPLY")
+    own = tree.nodes.new("ShaderNodeObjectInfo").outputs["Random"]
+    stain = blend(tree, own, RUST, GREY)
+    scan = blend(tree, 1, socket.links[0].from_socket, stain, "MULTIPLY")
     tree.links.new(blend(tree, cover.outputs[0], scan, DUST), socket)
 
 
@@ -325,13 +383,16 @@ def place(mesh, x, y, scale, turn, sink=0.12, tilt=(0, 0)):
 
 
 def talus(random, meshes, near, far):
-    """Fallen rock along the foot of both walls, largest where it stopped first."""
+    """Fallen rock along the foot of both walls, from house-sized to rubble.
+
+    Rock breaks by a power law: for each large block there are many small ones.
+    """
     fallen = []
     for side in (-1, 1):
-        for _ in range(170):
+        for _ in range(900):
             fall = random.random()
-            x = side * (31 - 9 * fall)
-            size = random.uniform(0.6, 1) * (2.6 - 1.9 * fall)
+            x = side * (32 - 12 * fall**1.5)
+            size = min(0.22 / (1 - random.random()) ** 0.62, 3.6 - 2 * fall)
             tilt = (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3))
             turn = random.uniform(0, math.tau)
             mesh = random.choice(meshes)
@@ -352,7 +413,7 @@ def extent(mesh):
 def tier(random, faces, side, stand, lift, sizes, fallen):
     """Run one storey of cliff down a side of the canyon.
 
-    `faces` pairs each scan with its extent. Neighbours overlap, so their open
+    `fallen` is the share of its height that the lowest stretch has lost. `faces` pairs each scan with its extent. Neighbours overlap, so their open
     ends stay hidden inside each other.
     """
     y = CANYON[0] + random.uniform(-30, 0)
@@ -360,12 +421,16 @@ def tier(random, faces, side, stand, lift, sizes, fallen):
         mesh, size = random.choice(faces)
         scale = random.uniform(*sizes)
         length, depth = size.x * scale, size.y * scale
-        if random.random() >= fallen:
-            x = side * (stand + depth / 2 + random.uniform(-3, 3))
-            middle = y + length / 2
-            turn = -side * math.pi / 2 + random.uniform(-0.09, 0.09)
-            cliff = place(mesh, x, middle, scale, turn)
-            cliff.location.z = lift + random.uniform(-1, 1)
+        x = side * (stand + depth / 2 + random.uniform(-3, 3))
+        middle = y + length / 2
+        turn = -side * math.pi / 2 + random.uniform(-0.09, 0.09)
+        cliff = place(mesh, x, middle, scale, turn)
+
+        # A gap would show the hollow end of a scan against the sky, so a fallen
+        # stretch sinks bit by bit instead.
+        worn = 0.5 + noise.noise(Vector((middle / 45, stand, side * 9)))
+        sunk = fallen * min(max(worn, 0), 1) * size.z * scale
+        cliff.location.z = lift + random.uniform(-1, 1) - sunk
         y += length * 0.86
 
 
@@ -376,6 +441,10 @@ def mesas(short, long, tall):
         (long, 60, 640, 3.4, -0.25, 1.5),
         (tall, 130, 500, 3.6, 0.45, 1.3),
         (short, -170, 580, 11, -0.7, 0.8),
+        # Low broken ground in front, so the far rock rises out of something.
+        (short, 10, 455, 4.2, 1.1, 0.7),
+        (long, -45, 470, 1.9, 0.5, 0.9),
+        (short, 75, 440, 3.4, -0.9, 0.8),
     ):
         mesa = place(mesh, x, y, scale, turn, BURIED)
         mesa.scale.z *= squash
@@ -504,7 +573,8 @@ def lights(scene):
     sun.rotation_euler = SUN
     sun.data.energy = 11
     sun.data.angle = math.radians(0.6)
-    sun.data.color = (1, 0.78, 0.56)
+    # Daylight with the sun 28 degrees up, about 4900 K.
+    sun.data.color = (1, 0.87, 0.73)
     bpy.context.collection.objects.link(sun)
     use_light(scene, sun, "sun")
 
@@ -531,22 +601,43 @@ def lights(scene):
     use_light(scene, world, "sky")
 
 
-def shade(random, eye):
-    """Shadow the ground at the lens with a ragged flag out of frame."""
+def shade(random, spot, size, away):
+    """Shadow the ground round `spot` with a ragged flag out of frame.
+
+    `away` is the flag's distance toward the sun. The further it is, the softer
+    its shadow.
+    """
     toward_sun = Vector((0, 0, 1))
     toward_sun.rotate(SUN)
-    middle = Vector((eye[0] - 1, eye[1] + 2.5, 0)) + toward_sun * 30
+    middle = Vector(spot) + toward_sun * away
     rim = []
     for step in range(48):
         turn = math.tau * step / 48
         reach = random.uniform(0.75, 1.15)
-        rim.append(middle + Vector((9 * math.cos(turn), 4 * math.sin(turn), 0)) * reach)
+        edge = Vector((size[0] * math.cos(turn), size[1] * math.sin(turn), 0))
+        rim.append(middle + edge * reach)
 
     mesh = bpy.data.meshes.new("Flag")
     mesh.from_pydata(rim, [], [range(48)])
     flag = bpy.data.objects.new("Flag", mesh)
     flag.visible_camera = flag.visible_diffuse = flag.visible_glossy = False
+    flag.visible_volume_scatter = False
     bpy.context.collection.objects.link(flag)
+
+
+def cloud_shadows():
+    """Drop broad soft shadows on parts of the canyon, so no wall is lit evenly.
+
+    They stay off the wash, where the aircraft flies in the sun.
+    """
+    random = Random(23)
+    for spot, size in (
+        ((-46, 78, 14), (26, 24)),
+        ((-40, 190, 10), (30, 46)),
+        ((44, 150, 8), (24, 50)),
+        ((-70, 330, 25), (70, 60)),
+    ):
+        shade(random, spot, size, 500)
 
 
 def air():
@@ -561,7 +652,7 @@ def air():
     volume = tree.nodes.new("ShaderNodeVolumeScatter")
     volume.inputs["Density"].default_value = 0.0013
     volume.inputs["Anisotropy"].default_value = 0.55
-    volume.inputs["Color"].default_value = (1, 0.86, 0.74, 1)
+    volume.inputs["Color"].default_value = (1, 0.95, 0.89, 1)
     output = tree.nodes.new("ShaderNodeOutputMaterial")
     tree.links.new(volume.outputs[0], output.inputs["Volume"])
     box.data.materials.append(material)
@@ -594,7 +685,7 @@ def desert(scene, eye, path, flagged):
     wash = ((-20, 20), (eye[1] - 2, eye[1] + 130))
     near = ((eye[0] - 9, eye[0] + 9), (eye[1] + 0.8, eye[1] + 26))
     middle = (0, eye[1] + 14, 9)
-    fallen += scatter(random, boulders, 90, wash, (0.3, 1.5), middle, 0.2)
+    fallen += scatter(random, boulders, 90, wash, (0.3, 1.5), middle, 0.35)
     drifts(clear_path(fallen, path), material, eye)
     scatter(random, load("namaqualand_boulders_01", 0.5), 60, wash, (0.6, 1.8), clear)
     rocks = load("namaqualand_rocks_01", 0.75)
@@ -602,13 +693,14 @@ def desert(scene, eye, path, flagged):
     scatter(random, rocks, 420, near, (0.3, 2.2), None, 0.1)
     scatter(random, stones, 1300, near, (0.4, 1.6), None, 0.03)
     scatter(random, stones, 5000, near, (0.1, 0.4), None, 0.02)
-    scatter(random, shrubs, 130, wash, (0.6, 1.6), clear, 0.02)
+    scatter(random, shrubs, 320, wash, (0.4, 1.7), clear, 0.02)
     # The scan is wet bark. Dust past one bleaches its sides as well as its top.
     twigs = load("dry_branches_medium_01", dust=1.6)
     scatter(random, twigs, 26, near, (0.5, 1.0), clear, 0.02)
     lights(scene)
     if flagged:
-        shade(random, eye)
+        shade(random, (eye[0] - 1, eye[1] + 2.5, 0), (9, 4), 30)
+    cloud_shadows()
     air()
 
     # A lens that flies up the wash sees ground the standing one never does.

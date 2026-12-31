@@ -51,13 +51,10 @@ def stand(aim):
     return EYE + Vector((0, 0, world.height(EYE.x, EYE.y)))
 
 
-def lead(aim):
-    """The lens on a camera aircraft that flies ahead and looks back.
-
-    It keeps its distance from the aim point, which lags the Kestrel, so the
-    Kestrel closes in when it speeds up and slides across the frame in a turn.
-    """
-    return aim + Vector((4.2, -13, -1.3))
+def bank(aim):
+    """A second operator on the right bank, who pans as the aircraft goes by."""
+    x, y = 19, 26
+    return Vector((x, y, world.height(x, y) + 2.6))
 
 
 @dataclass(frozen=True)
@@ -76,7 +73,7 @@ class Shot:
 
 SHOTS = {
     "pass": Shot(stand, 38, range(FRAMES), flagged=True),
-    "lead": Shot(lead, 32, range(12, 70)),
+    "bank": Shot(bank, 70, range(16, 76)),
 }
 
 

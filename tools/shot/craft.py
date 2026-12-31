@@ -186,7 +186,7 @@ def wrap(surface, corner, flat, mirror):
     way = -1 if mirror else 1
     at_u = u + way * flat[:, 0] * metre_u
     at_v = v + flat[:, 1] * metre_v
-    points = surface(at_u, at_v) + normals(surface, at_u, at_v) * 0.02
+    points = surface(at_u, at_v) + normals(surface, at_u, at_v) * 0.026
     return points * (way, 1, 1)
 
 
@@ -228,12 +228,12 @@ def hull(random, root, finishes):
     start, end, width = NOSE_BAY
     bands += [(0, 0.1, 0, 0.13), (0.1, 0.155, 0, 0.13), (0.155, start, 0, 0.13)]
     bands += [(start, end, width, 0.13), (end, 0.55, 0, 0.13), (0.55, 1, 0, 0.13)]
-    armour(shell, FUSELAGE, bands, (0.9, 0.17), colour, both)
+    armour(shell, FUSELAGE, bands, (1.5, 0.27), colour, both)
 
     core(shell, SPINE)
     shell.cap(SPINE, 0, -0.045, "structure", -1)
     shell.cap(SPINE, 1, -0.045, "structure", 1)
-    armour(shell, SPINE, [(0, 1, 0.22, 0.42)], (0.7, 0.16), lambda _: "armour", both)
+    armour(shell, SPINE, [(0, 1, 0.22, 0.42)], (1.2, 0.25), lambda _: "armour", both)
     louvers(shell, SPINE, (0.08, 0.36, 0.42, 0.58), False)
     louvers(shell, SPINE, (0.42, 0.7, 0.42, 0.58), False)
     shell.clutter(SPINE, (0.7, 1, 0.42, 0.58), 14, 0.11)
@@ -373,7 +373,7 @@ def engine(random, airframe, finishes, side):
     for u in lengths:
         low = width if u == (start, end) else 0
         bands += [(*u, low, 0.16), (*u, 0.84, 1 - low)]
-    armour(shell, NACELLE, bands, (0.85, 0.17), colour, (mirror,))
+    armour(shell, NACELLE, bands, (1.4, 0.27), colour, (mirror,))
     shell.plate(NACELLE, (0, 0.07, 0, 1), "steel", 0, 0.012, 0.05, mirror)
     inside_out(shell, DUCT, "slate", mirror)
     shell.clutter(NACELLE, (0.65, 0.95, 0.9, 0.98), 12, 0.12, mirror)

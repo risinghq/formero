@@ -57,14 +57,24 @@ baking. The shot plays the one strike several times, each with its own frame,
 place, size and turn, so you can move a strike without baking again. The dust
 follows the flight path: bake `wake` again after you change it.
 
-[flight.py](../tools/shot/flight.py) works out the path and the bank from the
-sideways push the pilot asks for. The engines supply that push, so one thrust
-curve sets the speed, the throttle, the nozzles, the exhaust of
-[plume.py](../tools/shot/plume.py) and the dust.
+[flight.py](../tools/shot/flight.py) simulates the flight from what the pilot
+does. The ailerons start a roll and an opposite input stops it, the bank pulls
+the aircraft sideways, and the path bends last. The shell at `NEAR_MISS` throws
+the right wing up and starts the hard turn. One thrust curve sets the speed, the
+throttle, the nozzles, the exhaust of [plume.py](../tools/shot/plume.py) and the
+dust.
 [camerawork.py](../tools/shot/camerawork.py) aims the camera late, as a person
 would, and shakes it when the sound of a strike arrives. Its `SHOTS` place the
-lens: `pass` stands in the wash, and `lead` flies ahead and looks back. Choose
-one with `--shot`. All shots see the same flight, so they need no new bake.
+lens where an operator could stand: `pass` is low in the wash, and `bank` pans
+from the right bank through a longer lens. Choose one with `--shot`. All shots
+see the same flight, so they need no new bake.
+
+`--draft` renders grey shapes without smoke, to judge movement and framing in
+seconds a frame:
+
+```sh
+blender -b --factory-startup --python tools/hero.py -- 0 8 16 24 --shot bank --draft
+```
 
 Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`, in a
 folder named after its shot. The EXR keeps the sun, the sky, the flames, the

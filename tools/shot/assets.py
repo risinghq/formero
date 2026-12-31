@@ -26,14 +26,23 @@ MODELS = {
     "dry_branches_medium_01": "1k",
     "shrub_04": "1k",
 }
-TEXTURES = {"gravelly_sand": "2k", "rocky_trail_02": "2k"}
+TEXTURES = {
+    "gravelly_sand": "2k",
+    "rocky_trail_02": "2k",
+    "mud_cracked_dry_03": "2k",
+    "asphalt_02": "2k",
+    "concrete_pavement": "2k",
+    "distressed_painted_planks": "2k",
+    "brown_planks_03": "2k",
+    "bark_brown_02": "2k",
+}
 MAPS = {
     "Diffuse": "diffuse",
     "nor_gl": "normal",
     "Rough": "rough",
     "Displacement": "height",
 }
-SKIES = {"kloppenheim_06_puresky": "2k"}
+SKIES = {"kloppenheim_06_puresky": "2k", "german_town_street": "4k"}
 
 # Blender's own human base meshes, for the pilot's hand.
 HUMAN = "human-base-meshes-bundle-v1.4.1"

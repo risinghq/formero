@@ -28,6 +28,13 @@ def enable_passes(scene, near, far):
     mist.falloff = "LINEAR"
 
 
+def enable_drawing(scene):
+    """Keep colour, light and shape apart, for the layers that draw by hand."""
+    layer = scene.view_layers[0]
+    for name in ("normal", "diffuse_color", "diffuse_direct", "emit"):
+        setattr(layer, f"use_pass_{name}", True)
+
+
 def write_passes(scene, frame, path, samples):
     scene.frame_set(frame)
     scene.cycles.samples = samples

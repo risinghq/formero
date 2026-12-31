@@ -90,6 +90,24 @@ class Paint:
         node.inputs["Distance"].default_value = distance
         return self.ramp(node.outputs["AO"], 0.85, 0.3)
 
+    def facing(self, axis, start, end):
+        """One where the surface faces along an axis of its own part."""
+        coords = self.tree.nodes.new("ShaderNodeTexCoord")
+        split = self.tree.nodes.new("ShaderNodeSeparateXYZ")
+        self.tree.links.new(coords.outputs["Normal"], split.inputs[0])
+        return self.ramp(split.outputs[axis], start, end)
+
+    def squares(self, scale):
+        """One inside a few scattered boxes, as masked-off touch-up paint."""
+        node = self.tree.nodes.new("ShaderNodeTexVoronoi")
+        node.distance = "CHEBYCHEV"
+        node.inputs["Scale"].default_value = scale
+        self.tree.links.new(self.place, node.inputs["Vector"])
+        split = self.tree.nodes.new("ShaderNodeSeparateColor")
+        self.tree.links.new(node.outputs["Color"], split.inputs[0])
+        chosen = self.ramp(split.outputs[0], 0.74, 0.75)
+        return self.math("MULTIPLY", chosen, self.ramp(node.outputs[0], 0.3, 0.29))
+
     def raised(self, height, distance, normal):
         node = self.tree.nodes.new("ShaderNodeBump")
         node.inputs["Distance"].default_value = distance
@@ -108,25 +126,48 @@ class Paint:
 
 
 def enamel(name, color, wear=1.0):
-    """Sprayed armour: chipped edges, soot in the gaps, streaks down the flow."""
+    """Sprayed armour after years of service.
+
+    From the first coat out: panels swapped from other aircraft, sun fade,
+    squares of touch-up paint, grime along the seams, stains that run aft, soot
+    under the belly, sand-blasted leading edges and chips to bare metal.
+    """
     paint = Paint(name, color)
-    shade = tuple(channel * 0.42 for channel in color[:3]) + (1,)
+    shade = tuple(channel * 0.66 for channel in color[:3]) + (1,)
     base = blend(paint.tree, paint.tone(), shade, color)
     faded = paint.ramp(paint.noise(1.1), 0.35, 0.7)
-    base = blend(paint.tree, paint.math("MULTIPLY", faded, 0.3), base, DUST)
+    base = blend(paint.tree, paint.math("MULTIPLY", faded, 0.4), base, DUST)
+    fresh = tuple(channel * 0.75 for channel in color[:3]) + (1,)
+    touched = paint.math("MULTIPLY", paint.squares(2.3), 0.4)
+    base = blend(paint.tree, touched, base, fresh)
 
-    streaks = paint.ramp(paint.noise(9, 4, (1, 0.07, 1)), 0.52, 0.74)
-    soot = paint.math("MULTIPLY", streaks, 0.35 * wear)
-    soot = paint.math("ADD", soot, paint.math("MULTIPLY", paint.recesses(0.03), 0.45))
+    grimy = paint.ramp(paint.noise(3.5, 6), 0.3, 0.6, 0.35, 1.0)
+    seams = paint.math("MULTIPLY", paint.recesses(0.045), grimy)
+    streaks = paint.ramp(paint.noise(9, 4, (1, 0.07, 1)), 0.5, 0.7)
+    leaks = paint.ramp(paint.noise(22, 2, (1, 0.03, 1)), 0.62, 0.7)
+    belly = paint.math("MULTIPLY", paint.facing("Z", -0.2, -0.9), 0.4)
+    soot = paint.math("MULTIPLY", streaks, 0.5 * wear)
+    for layer in (
+        paint.math("MULTIPLY", leaks, 0.7 * wear),
+        paint.math("MULTIPLY", seams, 0.55),
+        paint.math("MULTIPLY", belly, grimy),
+    ):
+        soot = paint.math("ADD", soot, layer)
+    soot = paint.math("MULTIPLY", soot, 0.85)
     base = blend(paint.tree, soot, base, (0.035, 0.026, 0.02, 1))
 
-    flakes = paint.ramp(paint.noise(26, 8), 0.5, 0.56)
-    chips = paint.math("MULTIPLY", paint.edges(0.014), flakes)
-    scars = paint.ramp(paint.noise(5.5, 12), 0.665, 0.68)
+    ragged = paint.ramp(paint.noise(14, 9), 0.42, 0.6)
+    blasted = paint.math("MULTIPLY", paint.facing("Y", -0.6, -0.95), ragged)
+    primer = paint.math("MULTIPLY", blasted, 0.8 * wear)
+    base = blend(paint.tree, primer, base, (0.3, 0.27, 0.22, 1))
+
+    flakes = paint.ramp(paint.noise(26, 8), 0.44, 0.52)
+    chips = paint.math("MULTIPLY", paint.edges(0.022), flakes)
+    scars = paint.ramp(paint.noise(5.5, 12), 0.65, 0.665)
     bare = paint.math("ADD", chips, paint.math("MULTIPLY", scars, 0.8 * wear))
     paint.set("Base Color", blend(paint.tree, bare, base, (0.2, 0.185, 0.17, 1)))
     paint.set("Metallic", bare)
-    paint.set("Roughness", paint.ramp(paint.noise(7, 8), 0.3, 0.7, 0.24, 0.62))
+    paint.set("Roughness", paint.ramp(paint.noise(7, 8), 0.3, 0.7, 0.38, 0.78))
     paint.bump(paint.noise(55, 6), 0.0012, 0.006, warble=0.05)
     return paint.material
 
@@ -153,6 +194,8 @@ def glass():
     paint.set("Roughness", paint.ramp(paint.noise(4, 9), 0.4, 0.75, 0.01, 0.12))
     paint.set("IOR", 1.3)
     paint.set("Coat Weight", 1.0)
+    # Styles that draw glass as a solid colour read this one.
+    paint.material.diffuse_color = (0.07, 0.15, 0.2, 1)
     return paint.material
 
 
@@ -264,7 +307,7 @@ def aircraft():
         "glass": glass(),
         "visor": metal("Visor", (0.06, 0.035, 0.015, 1), 0.06),
         "burn": furnace("Engine burn", (1, 0.36, 0.1, 1), 12),
-        "lamp": glow("Lamp", (0.55, 0.9, 1, 1), 2.5),
+        "lamp": glow("Lamp", (0.55, 0.9, 1, 1), 1),
         "suit": cloth("Flight suit", (0.12, 0.09, 0.06, 1)),
         "helmet": enamel("Helmet", (0.5, 0.48, 0.44, 1), 0.6),
     }

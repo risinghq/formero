@@ -4,11 +4,13 @@ Run it with Blender from the repository root, after
 `python tools/shot/assets.py` and the simulations of `tools/effects.py`:
 
     blender -b --factory-startup --python tools/hero.py -- 60
-    blender -b --factory-startup --python tools/hero.py -- 60 --shot lead --steps
+    blender -b --factory-startup --python tools/hero.py -- 60 --shot bank --steps
 
 Each shot sees the same flight and the same shells through its own lens, so
-the shots cut together. `--steps` also writes one still per compositing layer. `--finish` renders
-nothing and composites the EXR files of an earlier run again.
+the shots cut together. `--draft` renders grey shapes without smoke in seconds a
+frame, to judge movement and framing first. `--steps` also writes one still per
+compositing layer. `--finish` renders nothing and composites the EXR files of an
+earlier run again.
 """
 
 import argparse
@@ -25,12 +27,14 @@ from shot import blast, camerawork, comp, craft, flight, passes, wake, world
 from shot.flight import EYE, FPS, FRAMES
 
 OUT = Path("dist/hero").resolve()
+UNDRAFTED = ("Air", "Flag", "Flame", "Core", "Diamonds", "Haze", "Jet light")
 LOOK = comp.Look(
     subject="Kestrel",
     fog=0.07,
     printed=-0.6,
     exposure={"fire": 1, "flash": -3, "burner": -1.5, "sky": 0.6},
-    tint={"fire": (1, 0.95, 0.05, 1), "sky": (1.5, 0.98, 0.8, 1)},
+    tint={"fire": (1, 0.95, 0.05, 1), "sky": (0.97, 1, 0.94, 1)},
+    fog_color=(0.72, 0.7, 0.68, 1),
 )
 
 
@@ -96,13 +100,13 @@ def stage():
     return scene
 
 
-def build(scene, shot):
+def build(scene, shot, smoke=True):
     # The shells walk up the wash behind the aircraft and just miss it.
     strikes = [
         strike(8, -4, 118, 2.0, 1.1),
         strike(20, -3, 102, 2.4, 0.0),
         strike(34, 10, 72, 2.2, 2.1),
-        strike(47, 1.5, 54, 2.0, 4.0),
+        strike(flight.NEAR_MISS, 1.5, 54, 2.0, 4.0),
         strike(70, -20, 24, 2.2, 5.2),
     ]
     hits = [hit.frame / FPS for hit in strikes]
@@ -114,9 +118,34 @@ def build(scene, shot):
     root, controls = aircraft(scene)
     flight.fly(root, controls, hits)
     camerawork.operate(scene, root, strikes, shot)
-    effects(scene, strikes)
-    blast.spare(root)
+    if smoke:
+        effects(scene, strikes)
+        blast.spare(root)
     passes.enable_passes(scene, 4, 420)
+
+
+def draft(scene, shot, frames):
+    """Grey shapes in sunlight: enough to judge the flight and the lens."""
+    folder = OUT / "draft" / shot
+    folder.mkdir(parents=True, exist_ok=True)
+
+    grey = bpy.data.materials.new("Draft")
+    scene.view_layers[0].material_override = grey
+    for item in scene.objects:
+        # Air, flames and shading flags turn solid in grey and block the sun.
+        if item.name.startswith(UNDRAFTED):
+            item.hide_render = True
+
+    scene.render.use_motion_blur = False
+    scene.cycles.samples = 6
+    scene.cycles.max_bounces = 1
+    scene.cycles.use_denoising = True
+    scene.render.use_persistent_data = True
+
+    for frame in frames:
+        scene.frame_set(frame)
+        scene.render.filepath = str(folder / f"{frame:03}.png")
+        bpy.ops.render.render(write_still=True)
 
 
 def finish(scene, folder, frame, steps):
@@ -143,6 +172,7 @@ def main():
     parser.add_argument("--samples", type=int, default=48)
     parser.add_argument("--steps", action="store_true")
     parser.add_argument("--finish", action="store_true")
+    parser.add_argument("--draft", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 
     folder = OUT / options.shot
@@ -150,7 +180,11 @@ def main():
     scene = stage()
     scene.render.resolution_percentage = options.percent
     if not options.finish:
-        build(scene, camerawork.SHOTS[options.shot])
+        build(scene, camerawork.SHOTS[options.shot], smoke=not options.draft)
+    if options.draft:
+        draft(scene, options.shot, options.frames)
+        return
+
     for frame in options.frames:
         if not options.finish:
             layers = folder / f"{frame:03}.exr"

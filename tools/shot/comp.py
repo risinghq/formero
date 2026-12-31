@@ -14,13 +14,24 @@ from shot.world import blend
 BLACK = (0, 0, 0, 1)
 LUMINANCE = (0.2126, 0.7152, 0.0722)
 
+# What a layer may ask for beside the picture, and the pass that holds it. The
+# second set is denoised first, because a layer that cuts it would cut the noise.
+DRAWN = {
+    "Tone": "Diffuse Color",
+    "Normal": "Normal",
+    "Depth": "Depth",
+    "Emission": "Emission",
+}
+CLEANED = {"Mist": "Mist", "Heat": "Combined_haze", "Shade": "Diffuse Direct"}
+
 
 @dataclass
 class Look:
     """The creative settings of one shot. Exposures are in stops.
 
     `sun_at` is the sun's place in the frame, 0 to 1 from the lower left. Leave
-    it empty when the sun is out of frame, and no beams are cast.
+    it empty when the sun is out of frame, and no beams are cast. `stack` is the
+    layers to apply, in order. Without one the shot gets the filmed `STACK`.
     """
 
     exposure: dict = field(default_factory=dict)
@@ -35,17 +46,20 @@ class Look:
     printed: float = 0.0
     shimmer: float = 40
     wrap: float = 0.3
+    stack: tuple | None = None
 
 
 class Layer:
     """Build one node group and give short names to the nodes it uses."""
 
-    def __init__(self, name, extra=()):
+    def __init__(self, name, extra=(), colors=()):
         self.tree = bpy.data.node_groups.new(name, "CompositorNodeTree")
         interface = self.tree.interface
         interface.new_socket("Image", in_out="INPUT", socket_type="NodeSocketColor")
         for label in extra:
             interface.new_socket(label, in_out="INPUT", socket_type="NodeSocketFloat")
+        for label in colors:
+            interface.new_socket(label, in_out="INPUT", socket_type="NodeSocketColor")
         interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
 
         self.source = self.tree.nodes.new("NodeGroupInput")
@@ -320,7 +334,7 @@ def warm_highlights(look, scale):
     layer = Layer("Warm highlights")
     bright = layer.ramp(layer.luminance(layer.image), 0.35, 1.6)
     return layer.finish(
-        layer.mix("MULTIPLY", layer.image, (1.12, 1.0, 0.84, 1), bright)
+        layer.mix("MULTIPLY", layer.image, (1.04, 1.0, 0.95, 1), bright)
     )
 
 
@@ -363,6 +377,74 @@ def grain(look, scale):
     )
     return layer.finish(
         layer.mix("MULTIPLY", layer.image, layer.math("ADD", 1.0, swing))
+    )
+
+
+def cells(look, scale):
+    """Cut the light into two flat tones for each colour, as a cel painter does.
+
+    The renderer hands over colour and light apart, so the cut follows every cast
+    shadow and works in Cycles, which has no Shader to RGB node.
+    """
+    layer = Layer("Cells", colors=["Shade", "Tone", "Emission"])
+    light = layer.luminance(layer.source.outputs["Shade"])
+    lit = layer.ramp(light, 0.4, 0.46)
+    tone = layer.mix("MIX", (0.42, 0.4, 0.66, 1), (1.04, 1.02, 0.97, 1), lit)
+    flat = layer.mix("MULTIPLY", layer.source.outputs["Tone"], tone)
+    return layer.finish(layer.mix("ADD", flat, layer.source.outputs["Emission"]))
+
+
+def ink(look, scale):
+    """Draw a line where the surface turns, the depth jumps or the colour changes."""
+    layer = Layer("Ink", ["Depth"], ["Normal", "Tone"])
+
+    def edges(signal, kind, start, end):
+        found = layer.node("CompositorNodeFilter", {"Image": signal, "Type": kind})
+        size = layer.math("ABSOLUTE", layer.luminance(found.outputs[0]))
+        return layer.ramp(size, start, end)
+
+    # One over the depth changes evenly across any flat surface, so its second
+    # difference is zero there, even on a floor seen at a low angle.
+    near = layer.math("DIVIDE", 10.0, layer.source.outputs["Depth"])
+    lines = (
+        edges(layer.source.outputs["Normal"], "Sobel", 1.0, 2.6),
+        edges(near, "Laplace", 0.02, 0.06),
+        edges(layer.source.outputs["Tone"], "Sobel", 0.35, 0.9),
+    )
+    line = layer.math("MAXIMUM", layer.math("MAXIMUM", *lines[:2]), lines[2])
+    spread = layer.math("MULTIPLY", layer.blur(line, 1.2 * scale), 1.7, clamp=True)
+    return layer.finish(layer.mix("MIX", layer.image, (0.018, 0.012, 0.03, 1), spread))
+
+
+def brush(look, scale):
+    """Gather the picture into strokes that run along its forms."""
+    layer = Layer("Brush")
+    strokes = layer.image
+    for size in (11, 5):
+        filtered = layer.node(
+            "CompositorNodeKuwahara",
+            {"Image": strokes, "Size": size * scale, "Type": "Anisotropic"},
+        )
+        strokes = filtered.outputs[0]
+    rich = layer.node("CompositorNodeHueSat", {"Image": strokes, "Saturation": 1.18})
+    return layer.finish(rich.outputs[0])
+
+
+def canvas(look, scale):
+    """Show the ridges of the paint and the weave under it."""
+    layer = Layer("Canvas")
+    light = layer.luminance(layer.image)
+    ridges = layer.math("SUBTRACT", light, layer.blur(light, 1.6 * scale))
+    place = layer.node("CompositorNodeImageCoordinates", {"Image": layer.image})
+    split = layer.node("ShaderNodeSeparateXYZ", {"Vector": place.outputs["Pixel"]})
+    threads = [
+        layer.math("SINE", layer.math("MULTIPLY", split.outputs[axis], 1.7 / scale))
+        for axis in ("X", "Y")
+    ]
+    weave = layer.math("MULTIPLY", layer.math("MULTIPLY", *threads), 0.035)
+    relief = layer.math("ADD", layer.math("MULTIPLY", ridges, 1.6), weave)
+    return layer.finish(
+        layer.mix("MULTIPLY", layer.image, layer.math("ADD", 1.0, relief))
     )
 
 
@@ -431,9 +513,12 @@ def build(scene, exr, look):
     passes = tree.nodes.new("CompositorNodeImage")
     passes.image = image
 
-    # Raw masks would carry the render's sampling noise into the picture.
-    signals = {}
-    for name, source in (("Mist", "Mist"), ("Heat", "Combined_haze")):
+    signals = {
+        name: passes.outputs[source]
+        for name, source in DRAWN.items()
+        if source in passes.outputs
+    }
+    for name, source in CLEANED.items():
         if source in passes.outputs:
             clean = tree.nodes.new("CompositorNodeDenoise")
             clean.label = f"Clean {name.lower()}"
@@ -450,7 +535,7 @@ def build(scene, exr, look):
     )
     scale = scene.render.resolution_x * scene.render.resolution_percentage / 192000
     layers = []
-    for make in STACK:
+    for make in STACK if look.stack is None else look.stack:
         group = tree.nodes.new("CompositorNodeGroup")
         group.node_tree = make(look, scale)
         group.label = group.node_tree.name

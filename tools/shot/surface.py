@@ -141,7 +141,7 @@ class Shell:
         self.count += len(points)
 
     def plate(
-        self, surface, area, finish, gap=0.013, lift=0.0, depth=0.03, mirror=False
+        self, surface, area, finish, gap=0.005, lift=0.0, depth=0.03, mirror=False
     ):
         """Lay a curved plate with folded edges, `lift` above the surface."""
         u0, u1, v0, v1 = area

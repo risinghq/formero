@@ -1,8 +1,9 @@
-"""The Kestrel's flight past the lens, worked out from the thrust that drives it.
+"""The Kestrel's flight past the lens, simulated from what the pilot does.
 
-The pilot jinks right, then breaks hard left as the shells catch up. Each push
-starts at the controls: the fins and nozzles deflect, the engines spool up, the
-nose swings and the wings bank. Only then do the speed and the path change.
+The pilot holds a gentle right turn. A shell bursts under the right wing, throws
+it up, and the pilot goes with the roll into a hard left turn. Nothing moves
+without its cause: the ailerons start a roll and an opposite input stops it, the
+bank pulls the aircraft sideways, and the path bends last.
 """
 
 from math import exp
@@ -18,22 +19,61 @@ START, PASS = -8.5, -3.5
 AWAY, NEAR = 118, 10.75
 PASS_TIME = 3.25
 WEIGHT = 9.8
-HARDEST = 11
 STEP = 1 / 96
 TIMES = np.arange(-1.5, 6, STEP)
 
-# How long before a push the controls, the nose and the bank show it, in seconds.
-STICK, NOSE, LEAD = 0.26, 0.18, 0.1
+# The two turns the pilot asks for, as banks in degrees toward +X.
+RIGHT, LEFT = 15, -46
+# The sideways pull of the hard turn, which counts as full control.
+HARDEST = WEIGHT * np.tan(np.radians(-LEFT))
+
+# The frame of the shell that starts the hard turn. Its blast adds a roll in
+# radians a second and a sideways speed in m/s, spread over SHOCK seconds.
+NEAR_MISS = 47
+KICK, SHOVE, SHOCK = -0.8, -1.3, 0.09
+
+# Full aileron rolls at ROLL_RATE radians a second once the airframe has caught
+# up. The others are how long each part takes to follow, in seconds.
+ROLL_RATE, ROLL_LAG, SERVO, PULL_LAG = 2.6, 0.22, 0.07, 0.12
+
+# How long before a push the fins and the nose show it, in seconds.
+STICK, NOSE = 0.2, 0.14
 
 # The engines hold speed at IDLE. Thrust above it adds BOOST m/s² per unit.
 IDLE, BOOST, SPOOL = 0.42, 17, 0.13
 
 
+def rise(start, end):
+    """A smooth step from 0 to 1 at every time."""
+    step = np.clip((TIMES - start) / (end - start), 0, 1)
+    return step * step * (3 - 2 * step)
+
+
+def fly_by_hand():
+    """The bank, the ailerons, the pull of the wings and the shove of the blast."""
+    burst = NEAR_MISS / FPS
+    right = np.radians(RIGHT) * rise(-0.2, 0.7)
+    wanted = right + np.radians(LEFT - RIGHT) * rise(burst, burst + 0.8)
+
+    bank = roll = aileron = pull = 0.0
+    states = []
+    for second, target in zip(TIMES, wanted, strict=True):
+        asked = np.clip(5 * (target - bank) - 0.75 * roll, -1, 1)
+        aileron += (asked - aileron) * STEP / SERVO
+        hit = exp(-(second - burst) / SHOCK) / SHOCK if second > burst else 0
+        roll += ((aileron * ROLL_RATE - roll) / ROLL_LAG + KICK * hit) * STEP
+        bank += roll * STEP
+        pull += (WEIGHT * np.tan(bank) - pull) * STEP / PULL_LAG
+        states.append((bank, aileron, pull, SHOVE * hit))
+    return np.array(states).T
+
+
+BANK, AILERON, PULL, BLAST = fly_by_hand()
+
+
 def push(second):
-    """Sideways acceleration in m/s², toward +X."""
-    jink = 6 * np.exp(-(((second - 1.45) / 0.5) ** 2))
-    turn = HARDEST * np.exp(-(((second - 2.95) / 0.5) ** 2))
-    return jink - turn
+    """Sideways acceleration from the wings in m/s², toward +X."""
+    return np.interp(second, TIMES, PULL)
 
 
 def spool():
@@ -60,7 +100,7 @@ def travel(acceleration):
 
 
 THRUST = spool()
-SIDE = aimed(travel(push(TIMES)), START, PASS)
+SIDE = aimed(travel(PULL + BLAST), START, PASS)
 AHEAD = aimed(-travel(BOOST * (THRUST - IDLE)), AWAY, NEAR)
 
 
@@ -95,14 +135,12 @@ def rough(second, shocks):
 
 
 def attitude(second, shocks):
-    """Nose swung into the push, wings square to the pull the pilot feels."""
+    """Nose swung into the coming push, wings at the bank the controls gave."""
     heading = velocity(second)
     swing = 0.13 * push(second + NOSE) / HARDEST
     heading += Vector((swing * heading.length, 0, 0))
-    pull = Vector((push(second + LEAD), 0, WEIGHT))
     level = heading.to_track_quat("-Y", "Z")
-    up = level.inverted() @ pull
-    bank = Quaternion((0, 1, 0), np.arctan2(up.x, up.z))
+    bank = Quaternion((0, 1, 0), np.interp(second, TIMES, BANK))
 
     shake = 0.012 * rough(second, shocks)
     axes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
@@ -115,13 +153,12 @@ def attitude(second, shocks):
 def stick(second, shocks):
     """What the pilot does with the controls, ahead of each move."""
     yaw = float(push(second + STICK)) / HARDEST
-    rolling = yaw - float(push(second)) / HARDEST
     # The pilot also fights the bumps, so the surfaces are never still.
     fight = [0.12 * rough(second, shocks) * sway(second, 5, 21 + n) for n in range(3)]
     return {
         "yaw": yaw + fight[0],
         "pitch": abs(yaw) + fight[1],
-        "bank": max(-1.0, min(1.0, 1.6 * rolling)) + fight[2],
+        "bank": float(np.interp(second, TIMES, AILERON)) + fight[2],
         "throttle": thrust(second),
     }
 

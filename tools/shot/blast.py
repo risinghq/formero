@@ -7,10 +7,10 @@ as often as it needs, each with its own time, place, size and turn.
 from dataclasses import dataclass
 from math import cos, exp, pi, sin
 from pathlib import Path
-from random import Random
 
 import bpy
 from mathutils import Vector
+from shot import spray
 from shot.flight import EYE, FPS
 from shot.passes import use_light
 from shot.world import blend, height
@@ -19,13 +19,10 @@ CACHE = Path("dist/effects/blast")
 LENGTH = 78
 SIZE = Vector((30, 30, 22))
 VOXEL = 0.22
-PUFFS = 9
 GRAVITY = Vector((0, 0, -9.8))
-# How far a puff settles, as a part of its box, and the frames it takes.
-SETTLE = 0.2
-SETTLED = 22
-DUST = (0.8, 0.62, 0.46, 1)
-EARTH = (0.6, 0.43, 0.3, 1)
+DUST = (0.66, 0.56, 0.46, 1)
+EARTH = (0.42, 0.35, 0.28, 1)
+WET_EARTH = (0.2, 0.155, 0.12, 1)
 
 # A blackbody this cool turns pink in the film's view transform, so the fire's
 # two ends are picked by eye.
@@ -326,44 +323,21 @@ def cloud(name, folder, material, size, first, length):
 
 def show(first):
     material = smoke("Blast", EARTH, 7, fire=90, edge=(0.08, 0.5))
+    burn_out(material, first)
     return cloud("Blast", CACHE, material, SIZE, first, LENGTH)
 
 
-def copy_cloud(holder):
-    """Another holder that plays the same volume."""
-    twin = bpy.data.objects.new(holder.name, None)
-    volume = holder.children[0].copy()
-    volume.parent = twin
-    for item in (twin, volume):
-        bpy.context.scene.collection.objects.link(item)
-    return twin
-
-
-def settle(puff, first):
-    """Sink a puff as it ages. Its smoke rises and would leave a hollow below."""
-    puff.keyframe_insert("location", index=2, frame=first + 6)
-    puff.location.z -= SETTLE * SIZE.z * puff.scale.z
-    puff.keyframe_insert("location", index=2, frame=first + SETTLED)
-
-
-def skirt(hit):
-    """The dust that the shock rolls outward: small strikes round the large one.
-
-    One strike pressed flat gives a pale slab that the smoke seems to float on.
-    """
-    random = Random(hit.frame)
-    material = smoke("Skirt", EARTH, 4.5, edge=(0.03, 0.3))
-    first = cloud("Skirt", CACHE, material, SIZE, hit.frame, LENGTH)
-    puffs = [first] + [copy_cloud(first) for _ in range(PUFFS - 1)]
-
-    for index, puff in enumerate(puffs):
-        turn = 2 * pi * (index + random.uniform(-0.3, 0.3)) / PUFFS
-        reach = random.uniform(3.2, 5.2) * hit.size
-        x, y = hit.place.x + cos(turn) * reach, hit.place.y + sin(turn) * reach
-        puff.location = (x, y, height(x, y))
-        puff.scale = Vector((1.25, 1.25, 1)) * random.uniform(0.36, 0.6) * hit.size
-        puff.rotation_euler.z = random.uniform(0, 2 * pi)
-        settle(puff, hit.frame)
+def burn_out(material, first):
+    """End the fire within half a second. The rest of a strike is dirt."""
+    tree = material.node_tree
+    volume = next(node for node in tree.nodes if node.type == "PRINCIPLED_VOLUME")
+    strength = volume.inputs["Emission Strength"]
+    left = tree.nodes.new("ShaderNodeValue")
+    left.name = "Fire left"
+    driver = left.outputs[0].driver_add("default_value").driver
+    driver.expression = f"2.2 * exp(-(max(frame - {first}, 0) / 6)**2)"
+    glow = strength.links[0].from_socket
+    tree.links.new(scale(tree, glow, left.outputs[0]), strength)
 
 
 def flash(scene, strike):
@@ -409,14 +383,19 @@ def spare(root):
 
 
 def fling(random, scene, strike, rocks, count):
-    """Throw rocks out of the crater. Each falls, spins, and stays where it lands."""
+    """Throw rocks out of the crater. Each falls, spins, and stays where it lands.
+
+    Most land close, and the rest follow a few rays, as round a real crater.
+    """
+    rays = [random.uniform(0, 2 * pi) for _ in range(7)]
     for _ in range(count):
         rock = bpy.data.objects.new("Thrown rock", random.choice(rocks))
         scene.collection.objects.link(rock)
         rock.scale = [(0.05 + 0.65 * random.random() ** 3) * strike.size] * 3
-        turn, lean = random.uniform(0, 2 * pi), random.uniform(0.1, 1.1)
+        turn = random.gauss(random.choice(rays), 0.16)
+        lean = random.uniform(0.1, 1.1)
         speed = Vector((cos(turn) * lean, sin(turn) * lean, 1)).normalized()
-        speed *= random.uniform(8, 25) * strike.size**0.5
+        speed *= (5 + 21 * random.random() ** 2.2) * strike.size**0.5
         spin = Vector([random.uniform(-14, 14) for _ in range(3)])
 
         rock.hide_render = True
@@ -441,6 +420,6 @@ def strike(random, scene, hit, rocks):
     holder.location = hit.place
     holder.scale = [hit.size] * 3
     holder.rotation_euler.z = hit.turn
-    skirt(hit)
+    spray.throw(scene, hit, WET_EARTH, DUST)
     flash(scene, hit)
     fling(random, scene, hit, rocks, 200)
