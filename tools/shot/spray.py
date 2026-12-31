@@ -133,6 +133,19 @@ class Field:
         push = self.vector("SUBTRACT", swirl.outputs["Color"], (0.5, 0.5, 0.5))
         return self.vector("ADD", moved, self.vector("MULTIPLY", push, (0.7, 0.7, 0.7)))
 
+    def stir(self, place, scale, distance, seed):
+        """Push a place about by up to half of `distance`, as moving air would."""
+        air = self.tree.nodes.new("ShaderNodeTexNoise")
+        air.noise_dimensions = "4D"
+        air.inputs["W"].default_value = seed
+        air.inputs["Scale"].default_value = scale
+        air.inputs["Detail"].default_value = 3
+        self.plug(air.inputs["Vector"], place)
+        push = self.vector("SUBTRACT", air.outputs["Color"], (0.5, 0.5, 0.5))
+        moved = self.vector("SCALE", push)
+        self.plug(moved.node.inputs["Scale"], distance)
+        return self.vector("ADD", place, moved)
+
     def billows(self, place, scale):
         """One at the crown of each round billow, zero in the creases between."""
         node = self.tree.nodes.new("ShaderNodeTexVoronoi")
@@ -176,19 +189,28 @@ def spikes(hit, color):
     )
     thin = field.clock(f"(0.2 / (0.05 + {old}))**1.3 * exp(-{old} / 1.1)")
 
-    risen = field.vector("ADD", field.place, field.lift(fallen))
+    # The air bends the spikes and mixes them into one cloud as they slow down.
+    wander = field.clock(f"0.5 + 4 * {old}")
+    stirred = field.stir(field.place, 0.16, wander, seed)
+    risen = field.vector("ADD", stirred, field.lift(fallen))
     slowness = field.math("DIVIDE", 1.0, reach)
     launch = field.vector("SCALE", risen)
     field.plug(launch.node.inputs["Scale"], slowness)
     aim = field.vector("NORMALIZE", launch)
     speed = field.vector("LENGTH", launch)
 
-    # Broad lobes carry thin spikes, so no two sides of a burst match.
-    lobes = field.ramp(field.noise(aim, 1.9, 1, seed), 0.35, 0.7)
-    thorns = field.ramp(field.noise(aim, 7.5, 2, seed + 5), 0.42, 0.72)
+    # Spikes of two widths grow only out of a few broad lobes. Spikes that grew
+    # everywhere would stand evenly apart, like the feathers of a fan.
+    lobes = field.ramp(field.noise(aim, 1.6, 1, seed), 0.34, 0.66)
+    thorns = field.ramp(field.noise(aim, 4.5, 4, seed + 5), 0.42, 0.75)
+    needles = field.ramp(field.noise(aim, 14, 2, seed + 9), 0.5, 0.8)
+    longer = field.math("ADD", field.product(thorns, 38), field.product(needles, 26))
+    longer = field.product(field.math("ADD", longer, 12), lobes)
     upright = field.ramp(field.height(aim), 0.1, 0.95, 0.35, 1)
-    fastest = field.math("ADD", field.product(lobes, 24), field.product(thorns, 34))
-    fastest = field.product(field.math("ADD", fastest, 5), upright, hit.size**0.5)
+    column = field.ramp(field.height(aim), 0.7, 1, 0, 14)
+    fastest = field.math("ADD", longer, field.product(thorns, 9))
+    fastest = field.math("ADD", fastest, field.math("ADD", column, 7))
+    fastest = field.product(fastest, upright, hit.size**0.5)
 
     tip = field.ramp(field.math("SUBTRACT", fastest, speed), 0, 6)
     clods = field.ramp(field.noise(launch, 0.42, 6, seed), 0.4, 0.62)
