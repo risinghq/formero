@@ -314,6 +314,9 @@ def cloud(name, folder, material, size, first, length):
     holder = bpy.data.objects.new(name, None)
     item = bpy.data.objects.new(f"{name} volume", volume)
     item.parent = holder
+    # Where clouds overlap, Cycles credits their flames to the cloud that a ray
+    # entered first. One outside this light would cut black blocks out of the fire.
+    use_light(bpy.context.scene, item, "fire")
     # A simulation counts from the corner of its box.
     item.location = (-size.x / 2, -size.y / 2, -0.4)
     for each in (holder, item):
@@ -438,7 +441,6 @@ def strike(random, scene, hit, rocks):
     holder.location = hit.place
     holder.scale = [hit.size] * 3
     holder.rotation_euler.z = hit.turn
-    use_light(scene, holder.children[0], "fire")
     skirt(hit)
     flash(scene, hit)
     fling(random, scene, hit, rocks, 200)

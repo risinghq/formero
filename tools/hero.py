@@ -86,10 +86,11 @@ def stage():
     scene.cycles.transparent_max_bounces = 32
     scene.cycles.volume_bounces = 1
     # Unbiased sampling leaves noise in thin smoke that the denoiser tears into
-    # flakes. Steps this coarse still look the same as the finest.
+    # flakes. Steps twice as fine look the same, and steps twice as coarse draw
+    # flames that are not there when the lens is close.
     scene.cycles.volume_biased = True
-    scene.cycles.volume_step_rate = 8
-    scene.cycles.volume_max_steps = 128
+    scene.cycles.volume_step_rate = 4
+    scene.cycles.volume_max_steps = 256
     scene.cycles.sample_clamp_indirect = 8
     scene.view_settings.view_transform = "AgX"
     return scene
