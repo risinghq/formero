@@ -64,10 +64,10 @@ def aircraft(scene):
     return root, controls
 
 
-def strike(frame, x, y, size, turn):
+def strike(frame, x, y, size, turn, fuel):
     """Aim one shell at the ground below (x, y)."""
     place = Vector((x, y, world.height(x, y)))
-    return blast.Strike(frame, place, size, turn)
+    return blast.Strike(frame, place, size, turn, fuel)
 
 
 def effects(scene, strikes):
@@ -109,11 +109,11 @@ def stage():
 def build(scene, shot, smoke=True):
     # The shells walk up the wash behind the aircraft and just miss it.
     strikes = [
-        strike(8, -4, 118, 2.0, 1.1),
-        strike(20, -3, 102, 2.4, 0.0),
-        strike(34, 10, 72, 2.2, 2.1),
-        strike(flight.NEAR_MISS, 1.5, 54, 2.0, 4.0),
-        strike(70, -20, 24, 2.2, 5.2),
+        strike(8, -4, 118, 2.0, 1.1, 0.7),
+        strike(20, -3, 102, 2.4, 0.0, 0.9),
+        strike(34, 10, 72, 2.2, 2.1, 0.45),
+        strike(flight.NEAR_MISS, 1.5, 54, 2.0, 4.0, 1.0),
+        strike(70, -20, 24, 2.2, 5.2, 0.85),
     ]
     hits = [hit.frame / FPS for hit in strikes]
 

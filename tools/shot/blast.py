@@ -26,6 +26,8 @@ class Strike:
     place: Vector
     size: float = 1.0
     turn: float = 0.0
+    # The share of a full fireball. A shell that digs in throws mostly dirt.
+    fuel: float = 1.0
 
 
 def flash(scene, strike):
@@ -47,7 +49,9 @@ def flash(scene, strike):
 
     for frame in range(-1, 29):
         light.energy = (
-            0 if frame in (-1, 28) else 1e5 * strike.size**2 * exp(-frame / 9)
+            0
+            if frame in (-1, 28)
+            else 1e5 * strike.size**2 * strike.fuel * exp(-frame / 9)
         )
         light.keyframe_insert("energy", frame=strike.frame + frame)
 

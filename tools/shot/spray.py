@@ -187,12 +187,12 @@ def spikes(hit, color):
     lobes = field.ramp(field.noise(aim, 1.9, 1, seed), 0.35, 0.7)
     thorns = field.ramp(field.noise(aim, 7.5, 2, seed + 5), 0.42, 0.72)
     upright = field.ramp(field.height(aim), 0.1, 0.95, 0.35, 1)
-    fastest = field.math("ADD", field.product(lobes, 14), field.product(thorns, 26))
+    fastest = field.math("ADD", field.product(lobes, 24), field.product(thorns, 34))
     fastest = field.product(field.math("ADD", fastest, 5), upright, hit.size**0.5)
 
     tip = field.ramp(field.math("SUBTRACT", fastest, speed), 0, 6)
     clods = field.ramp(field.noise(launch, 0.42, 6, seed), 0.4, 0.62)
-    field.fill(field.product(tip, clods, thin, 9))
+    field.fill(field.product(tip, clods, thin, 9 * (2 - hit.fuel)))
     return field.material
 
 
@@ -230,10 +230,10 @@ def fireball(hit, color):
     seed = hit.frame * 2.9
     old = age(hit.frame)
     radius = field.clock(
-        f"{hit.size} * (4.6 * (1 - exp(-7 * {old})) + 1.1 * ({old})**0.7)"
+        f"{hit.size * hit.fuel} * (4.6 * (1 - exp(-5 * {old})) + 1.1 * ({old})**0.7)"
     )
     middle = field.clock(
-        f"{hit.size} * (2.6 * (1 - exp(-7 * {old})) + 3.4 * ({old})**0.8)"
+        f"{hit.size * hit.fuel} * (2.6 * (1 - exp(-5 * {old})) + 3.4 * ({old})**0.8)"
     )
     thin = field.clock(f"1.6 / (1 + ({old} / 0.5)**2)")
     frayed = field.clock(f"0.05 + 0.5 * min({old}, 1.2)")
@@ -248,14 +248,17 @@ def fireball(hit, color):
     reach = field.product(field.vector("LENGTH", ball), drawn)
 
     bent = field.bend(ball, seed)
-    lumps = field.noise(bent, 1.3, 2, seed)
+    lumps = field.noise(bent, 0.9, 2, seed)
     depth = field.math("SUBTRACT", 1.0, reach)
     billows = field.billows(bent, 2.1)
     curls = field.billows(bent, 5.2)
-    depth = field.math("ADD", depth, field.product(billows, 0.3))
-    depth = field.math("ADD", depth, field.product(curls, 0.12))
-    depth = field.math("ADD", depth, field.product(lumps, 0.9))
-    depth = field.math("SUBTRACT", depth, 0.72)
+    beads = field.billows(bent, 12)
+    depth = field.math("ADD", depth, field.product(billows, 0.34))
+    depth = field.math("ADD", depth, field.product(curls, 0.17))
+    depth = field.math("ADD", depth, field.product(beads, 0.07))
+    # Uneven enough that no burst keeps the outline of a ball.
+    depth = field.math("ADD", depth, field.product(lumps, 2.0))
+    depth = field.math("SUBTRACT", depth, 1.32)
 
     body = field.ramp(depth, 0, frayed)
     # Holes open in the soot as it ages, and the thrown dirt shows through them.
@@ -267,8 +270,9 @@ def fireball(hit, color):
     # Smoke this thick shows only its skin, so the skin itself carries the pattern:
     # hot veins between folds of soot, and dark creases between the billows.
     veins = field.ramp(field.noise(bent, 2.4, 6, seed + 3), 0.36, 0.64)
-    folds = field.math("ADD", field.product(billows, 0.4), field.product(curls, 0.4))
-    creased = field.math("ADD", folds, 0.2)
+    folds = field.math("ADD", field.product(billows, 0.4), field.product(curls, 0.5))
+    folds = field.math("ADD", folds, field.product(beads, 0.3))
+    creased = field.math("SUBTRACT", folds, 0.05)
     heat = field.math("ADD", field.product(veins, creased, 0.95), depth)
     heat = field.ramp(field.math("SUBTRACT", heat, cooled), 0.15, 1)
     glow = field.product(field.math("POWER", heat, 2.0), density, 5)
