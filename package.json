@@ -16,7 +16,7 @@
     "film": "bun run build && uv run --locked python tools/film.py"
   },
   "dependencies": {
-    "@risinghq/ui": "0.0.53",
+    "@risinghq/ui": "0.0.61",
     "three": "^0.188.0"
   },
   "devDependencies": {
