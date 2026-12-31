@@ -126,7 +126,7 @@ def armour(shell, surface, areas, sizes, finish, sides=(False,)):
             kind = random.random()
             for mirror in sides:
                 if kind < 0.07:
-                    shell.clutter(surface, plate, 9, 0.05, mirror)
+                    hatch(shell, surface, plate, finish(plate), mirror)
                     continue
                 if kind < 0.13:
                     louvers(shell, surface, plate, mirror)
@@ -134,6 +134,23 @@ def armour(shell, surface, areas, sizes, finish, sides=(False,)):
                 lift = 0.022 if kind > 0.82 else 0.004 * random.random()
                 shell.plate(surface, plate, finish(plate), lift=lift, mirror=mirror)
                 shell.rivets(surface, plate, lift, mirror)
+
+
+def hatch(shell, surface, area, finish, mirror):
+    """A small opening onto machinery. A bare one reads as a lost panel."""
+    u0, u1, v0, v1 = area
+    left, right = u0 + 0.3 * (u1 - u0), u1 - 0.3 * (u1 - u0)
+    low, high = v0 + 0.25 * (v1 - v0), v1 - 0.25 * (v1 - v0)
+    shell.clutter(surface, (left, right, low, high), 9, 0.04, mirror)
+
+    rim = (
+        (u0, left, v0, v1),
+        (right, u1, v0, v1),
+        (left, right, v0, low),
+        (left, right, high, v1),
+    )
+    for side in rim:
+        shell.plate(surface, side, finish, gap=0, mirror=mirror)
 
 
 def louvers(shell, surface, area, mirror):

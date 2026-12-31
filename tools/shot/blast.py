@@ -22,7 +22,7 @@ VOXEL = 0.22
 PUFFS = 9
 GRAVITY = Vector((0, 0, -9.8))
 # How far a puff settles, as a part of its box, and the frames it takes.
-SETTLE = 0.24
+SETTLE = 0.2
 SETTLED = 22
 DUST = (0.8, 0.62, 0.46, 1)
 EARTH = (0.6, 0.43, 0.3, 1)
@@ -322,7 +322,7 @@ def cloud(name, folder, material, size, first, length):
 
 
 def show(first):
-    material = smoke("Blast", EARTH, 5, fire=60, edge=(0.08, 0.5))
+    material = smoke("Blast", EARTH, 7, fire=90, edge=(0.08, 0.5))
     return cloud("Blast", CACHE, material, SIZE, first, LENGTH)
 
 
@@ -349,7 +349,7 @@ def skirt(hit):
     One strike pressed flat gives a pale slab that the smoke seems to float on.
     """
     random = Random(hit.frame)
-    material = smoke("Skirt", EARTH, 2.5, edge=(0.03, 0.3))
+    material = smoke("Skirt", EARTH, 4.5, edge=(0.03, 0.3))
     first = cloud("Skirt", CACHE, material, SIZE, hit.frame, LENGTH)
     puffs = [first] + [copy_cloud(first) for _ in range(PUFFS - 1)]
 
@@ -358,7 +358,7 @@ def skirt(hit):
         reach = random.uniform(3.2, 5.2) * hit.size
         x, y = hit.place.x + cos(turn) * reach, hit.place.y + sin(turn) * reach
         puff.location = (x, y, height(x, y))
-        puff.scale = Vector((1.25, 1.25, 1)) * random.uniform(0.28, 0.5) * hit.size
+        puff.scale = Vector((1.25, 1.25, 1)) * random.uniform(0.36, 0.6) * hit.size
         puff.rotation_euler.z = random.uniform(0, 2 * pi)
         settle(puff, hit.frame)
 

@@ -138,8 +138,9 @@ def fly(root, controls, shocks):
         root.keyframe_insert("rotation_quaternion", frame=frame)
 
         moves = stick(second, shocks)
-        # Faster than this, the shutter smears the blades into a plain disc.
-        moves["spin"] = second * 1.6
+        # A blade sweeps most of the gap to the next while the shutter is open.
+        # Slower looks still, and faster smears the fan into a plain disc.
+        moves["spin"] = second * 2.8
         moves["sweep"] = 0.45 * ease(2.2, 3.4, second)
         for name, value in moves.items():
             controls[name] = value
