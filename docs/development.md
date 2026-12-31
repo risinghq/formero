@@ -62,12 +62,15 @@ sideways push the pilot asks for. The engines supply that push, so one thrust
 curve sets the speed, the throttle, the nozzles, the exhaust of
 [plume.py](../tools/shot/plume.py) and the dust.
 [camerawork.py](../tools/shot/camerawork.py) aims the camera late, as a person
-would, and shakes it when the sound of a strike arrives.
+would, and shakes it when the sound of a strike arrives. Its `SHOTS` place the
+lens: `pass` stands in the wash, and `lead` flies ahead and looks back. Choose
+one with `--shot`. All shots see the same flight, so they need no new bake.
 
-Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`. The EXR
-keeps the sun, the sky, the flames, the light the flames throw, the fire and the
-light of the blasts apart, with masks for distance, objects and hot air. [comp.py](../tools/shot/comp.py) denoises each
-light, sets its exposure and tint, adds them, and applies the layers of `STACK`
+Each frame leaves a multilayer EXR and a finished PNG in `dist/hero/`, in a
+folder named after its shot. The EXR keeps the sun, the sky, the flames, the
+light the flames throw, the fire and the light of the blasts apart, with masks
+for distance, objects and hot air.
+[comp.py](../tools/shot/comp.py) denoises each light, sets its exposure and tint, adds them, and applies the layers of `STACK`
 in order. Every layer is one node group: mute it in Blender to see the frame
 without it. `--steps` writes one still per layer. `--finish` applies the layers
 again to frames you already rendered, in about a minute, so set the light and

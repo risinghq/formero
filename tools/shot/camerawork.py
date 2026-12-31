@@ -1,5 +1,7 @@
 """A camera with a person behind it: it aims late, breathes, and gets shaken."""
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from math import exp, radians
 
 import bpy
@@ -44,27 +46,66 @@ def jolt(second, place, strikes):
     return size + 5 / max(distance, 5)
 
 
-def operate(scene, root, strikes):
+def stand(aim):
+    """The lens low in the wash, where the aircraft flies past it."""
+    return EYE + Vector((0, 0, world.height(EYE.x, EYE.y)))
+
+
+def lead(aim):
+    """The lens on a camera aircraft that flies ahead and looks back.
+
+    It keeps its distance from the aim point, which lags the Kestrel, so the
+    Kestrel closes in when it speeds up and slides across the frame in a turn.
+    """
+    return aim + Vector((4.2, -13, -1.3))
+
+
+@dataclass(frozen=True)
+class Shot:
+    """Where the lens stands, its length in millimetres, and the frames to use.
+
+    Outside those frames the lens sees past the ends of the dressed canyon.
+    `flagged` shades the ground at a lens that stands still.
+    """
+
+    place: Callable
+    length: float
+    frames: range
+    flagged: bool = False
+
+
+SHOTS = {
+    "pass": Shot(stand, 38, range(FRAMES), flagged=True),
+    "lead": Shot(lead, 32, range(12, 70)),
+}
+
+
+def lens(scene, root, length):
     data = bpy.data.cameras.new("Director")
-    data.lens = 38
+    data.lens = length
     data.clip_end = 2000
     data.dof.use_dof = True
     data.dof.aperture_fstop = 2.0
     data.dof.focus_object = root
     eye = bpy.data.objects.new("Director", data)
-    eye.location = EYE + Vector((0, 0, world.height(EYE.x, EYE.y)))
+    eye.rotation_mode = "QUATERNION"
     scene.collection.objects.link(eye)
     scene.camera = eye
+    return eye
 
-    aims = follow()
-    for frame in range(-1, FRAMES + 2):
+
+def operate(scene, root, strikes, shot):
+    eye = lens(scene, root, shot.length)
+
+    for frame, aim in follow().items():
         second = frame / FPS
-        turn = (aims[frame] - eye.location).to_track_quat("-Z", "Y")
+        eye.location = shot.place(aim)
+        turn = (aim - eye.location).to_track_quat("-Z", "Y")
         shake = jolt(second, eye.location, strikes)
         angles = [
             radians(0.35 * sway(second, 1.1, seed) + shake * sway(second, 9, seed + 4))
             for seed in range(3)
         ]
-        eye.rotation_mode = "QUATERNION"
         eye.rotation_quaternion = turn @ Euler(angles).to_quaternion()
+        eye.keyframe_insert("location", frame=frame)
         eye.keyframe_insert("rotation_quaternion", frame=frame)

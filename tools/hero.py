@@ -1,12 +1,13 @@
-"""Build, render and finish the hero shot: the Kestrel low through a canyon.
+"""Build, render and finish the shots of the Kestrel's run through the canyon.
 
 Run it with Blender from the repository root, after
 `python tools/shot/assets.py` and the simulations of `tools/effects.py`:
 
     blender -b --factory-startup --python tools/hero.py -- 60
-    blender -b --factory-startup --python tools/hero.py -- 60 --steps
+    blender -b --factory-startup --python tools/hero.py -- 60 --shot lead --steps
 
-`--steps` also writes one still per compositing layer. `--finish` renders
+Each shot sees the same flight and the same shells through its own lens, so
+the shots cut together. `--steps` also writes one still per compositing layer. `--finish` renders
 nothing and composites the EXR files of an earlier run again.
 """
 
@@ -94,7 +95,7 @@ def stage():
     return scene
 
 
-def build(scene):
+def build(scene, shot):
     # The shells walk up the wash behind the aircraft and just miss it.
     strikes = [
         strike(8, -4, 118, 2.0, 1.1),
@@ -107,49 +108,53 @@ def build(scene):
 
     path = [flight.route(frame / FPS) for frame in range(0, FRAMES, 2)]
     # A shell leaves no rock standing where it lands.
-    world.desert(scene, EYE, path + [hit.place for hit in strikes])
+    open_ground = path + [hit.place for hit in strikes]
+    world.desert(scene, EYE, open_ground, shot.flagged)
     root, controls = aircraft(scene)
     flight.fly(root, controls, hits)
-    camerawork.operate(scene, root, strikes)
+    camerawork.operate(scene, root, strikes, shot)
     effects(scene, strikes)
     blast.spare(root)
     passes.enable_passes(scene, 4, 420)
 
 
-def finish(scene, frame, steps):
+def finish(scene, folder, frame, steps):
     scene.frame_set(frame)
-    layers = comp.build(scene, OUT / f"{frame:03}.exr", LOOK)
-    comp.write_frame(scene, OUT / f"{frame:03}.png")
+    layers = comp.build(scene, folder / f"{frame:03}.exr", LOOK)
+    comp.write_frame(scene, folder / f"{frame:03}.png")
     if not steps:
         return
 
     for layer in layers:
         layer.mute = True
-    comp.write_frame(scene, OUT / f"{frame:03}-00-source.png")
+    comp.write_frame(scene, folder / f"{frame:03}-00-source.png")
     for index, layer in enumerate(layers, 1):
         layer.mute = False
         name = layer.label.replace(" ", "-").lower()
-        comp.write_frame(scene, OUT / f"{frame:03}-{index:02}-{name}.png")
+        comp.write_frame(scene, folder / f"{frame:03}-{index:02}-{name}.png")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("frames", type=int, nargs="+")
+    parser.add_argument("--shot", choices=camerawork.SHOTS, default="pass")
     parser.add_argument("--percent", type=int, default=50)
     parser.add_argument("--samples", type=int, default=48)
     parser.add_argument("--steps", action="store_true")
     parser.add_argument("--finish", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 
-    OUT.mkdir(parents=True, exist_ok=True)
+    folder = OUT / options.shot
+    folder.mkdir(parents=True, exist_ok=True)
     scene = stage()
     scene.render.resolution_percentage = options.percent
     if not options.finish:
-        build(scene)
+        build(scene, camerawork.SHOTS[options.shot])
     for frame in options.frames:
         if not options.finish:
-            passes.write_passes(scene, frame, OUT / f"{frame:03}.exr", options.samples)
-        finish(scene, frame, options.steps)
+            layers = folder / f"{frame:03}.exr"
+            passes.write_passes(scene, frame, layers, options.samples)
+        finish(scene, folder, frame, options.steps)
 
 
 if __name__ == "__main__":

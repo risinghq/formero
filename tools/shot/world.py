@@ -567,10 +567,11 @@ def air():
     box.data.materials.append(material)
 
 
-def desert(scene, eye, path):
-    """Build everything the camera at `eye` sees except the aircraft.
+def desert(scene, eye, path, flagged):
+    """Build everything but the aircraft, with the finest detail round `eye`.
 
-    `path` is the points the aircraft flies through, which stay open.
+    `path` is the points the aircraft flies through, which stay open. `flagged`
+    shades the ground at the eye.
     """
     random = Random(11)
     material = sand()
@@ -606,5 +607,12 @@ def desert(scene, eye, path):
     twigs = load("dry_branches_medium_01", dust=1.6)
     scatter(random, twigs, 26, near, (0.5, 1.0), clear, 0.02)
     lights(scene)
-    shade(random, eye)
+    if flagged:
+        shade(random, eye)
     air()
+
+    # A lens that flies up the wash sees ground the standing one never does.
+    beyond = ((-16, 16), (eye[1] + 26, eye[1] + 140))
+    litter = Random(17)
+    scatter(litter, rocks, 700, beyond, (0.4, 2.4), None, 0.1)
+    scatter(litter, stones, 3000, beyond, (0.4, 1.8), None, 0.03)
