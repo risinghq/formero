@@ -114,6 +114,25 @@ class Field:
         node.inputs["Detail"].default_value = detail
         return node.outputs[0]
 
+    def bend(self, place, seed):
+        """Tilt and warp a place before it is given to a noise.
+
+        Noise is built on an upright grid. On a pattern as large as the ball, the
+        faces of that grid show as flat walls.
+        """
+        tilted = self.tree.nodes.new("ShaderNodeVectorRotate")
+        tilted.rotation_type = "EULER_XYZ"
+        tilted.inputs["Rotation"].default_value = (0.6 + seed, 0.5, seed * 0.7)
+        self.plug(tilted.inputs["Vector"], place)
+        moved = self.vector("ADD", tilted.outputs[0], (seed, seed * 0.7, seed * 0.3))
+
+        swirl = self.tree.nodes.new("ShaderNodeTexNoise")
+        swirl.inputs["Scale"].default_value = 1.7
+        swirl.inputs["Detail"].default_value = 1
+        self.plug(swirl.inputs["Vector"], moved)
+        push = self.vector("SUBTRACT", swirl.outputs["Color"], (0.5, 0.5, 0.5))
+        return self.vector("ADD", moved, self.vector("MULTIPLY", push, (0.7, 0.7, 0.7)))
+
     def billows(self, place, scale):
         """One at the crown of each round billow, zero in the creases between."""
         node = self.tree.nodes.new("ShaderNodeTexVoronoi")
@@ -228,7 +247,7 @@ def fireball(hit, color):
     drawn = field.ramp(field.height(ball), 0.2, -1.1, 1, 1.2)
     reach = field.product(field.vector("LENGTH", ball), drawn)
 
-    bent = field.vector("ADD", ball, (seed, seed * 0.7, seed * 0.3))
+    bent = field.bend(ball, seed)
     lumps = field.noise(bent, 1.3, 2, seed)
     depth = field.math("SUBTRACT", 1.0, reach)
     billows = field.billows(bent, 2.1)
