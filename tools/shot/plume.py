@@ -84,12 +84,17 @@ class Gas:
         )
 
     def along(self, length, power):
-        """One at the nozzle, falling to zero at the tail."""
+        """Rising just behind the nozzle, then falling to zero at the tail.
+
+        The gas is thin where it leaves, so the nozzle's own fire shows through.
+        """
         split = self.tree.nodes.new("ShaderNodeSeparateXYZ")
         self.tree.links.new(self.place, split.inputs[0])
         gone = self.math("DIVIDE", split.outputs["Y"], length)
         left = self.math("MAXIMUM", self.math("SUBTRACT", 1.0, gone), 0.0)
-        return self.math("POWER", left, power)
+        lit = self.math("ADD", self.math("MULTIPLY", split.outputs["Y"], 1.1), 0.2)
+        lit = self.math("MINIMUM", lit, 1.0)
+        return self.math("MULTIPLY", self.math("POWER", left, power), lit)
 
     def streaks(self, low):
         """Turbulence drawn out along the jet, from `low` to one."""
@@ -151,9 +156,9 @@ def skins(side):
     haze = Gas(f"Haze{side}")
     haze.shine((1, 1, 1, 1), haze.facing(1.0), haze.along(10, 1.0))
     return (
-        ("Flame", FLAME, flame.material, "2.6 * thrust**2.5"),
-        ("Core", CORE, core.material, "5 * thrust**3"),
-        ("Diamonds", diamonds(), knots.material, "9 * thrust**5"),
+        ("Flame", FLAME, flame.material, "1.8 * thrust**2.5"),
+        ("Core", CORE, core.material, "3 * thrust**3"),
+        ("Diamonds", diamonds(), knots.material, "7 * thrust**5"),
         ("Haze", HAZE, haze.material, "0.2 + 0.4 * thrust"),
     )
 

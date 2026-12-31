@@ -118,15 +118,29 @@ def core(shell, surface, mirror=False, bay=None):
         shell.plate(surface, area, "structure", 0, -0.045, 0, mirror)
 
 
-def armour(shell, surface, areas, sizes, finish, sides=(False,), whole=False):
+def thin_core(shell, surface, mirror):
+    """The structure inside a wing or a fin.
+
+    It is set in by a share of the thickness. A fixed depth would bring it out
+    through the other side near the tip and the trailing edge.
+    """
+
+    def inside(u, v):
+        return 0.8 * surface(u, v) + 0.2 * surface(u, 1 - v)
+
+    shell.plate(inside, (0, 1, 0, 1), "structure", 0, 0, 0, mirror)
+
+
+def armour(shell, surface, areas, sizes, finish, sides=(False,), thin=False):
     """Plate the areas. `finish` picks a material name from a plate's area.
 
-    `whole` skin has no hatches or louvers.
+    `thin` skin has no room behind it for hatches, louvers or deep folds.
     """
+    fold = 0.004 if thin else 0.03
     random = shell.random
     for area in areas:
         for plate in divide(random, surface, area, *sizes):
-            kind = random.uniform(0.13, 1) if whole else random.random()
+            kind = random.uniform(0.13, 1) if thin else random.random()
             for mirror in sides:
                 if kind < 0.03:
                     hatch(shell, surface, plate, finish(plate), mirror)
@@ -135,7 +149,14 @@ def armour(shell, surface, areas, sizes, finish, sides=(False,), whole=False):
                     louvers(shell, surface, plate, mirror)
                     continue
                 lift = 0.022 if kind > 0.82 else 0.004 * random.random()
-                shell.plate(surface, plate, finish(plate), lift=lift, mirror=mirror)
+                shell.plate(
+                    surface,
+                    plate,
+                    finish(plate),
+                    lift=lift,
+                    depth=lift + fold,
+                    mirror=mirror,
+                )
                 shell.rivets(surface, plate, lift, mirror)
 
 
@@ -516,7 +537,7 @@ def wing(random, airframe, finishes, side):
         f"{side * 24} * sweep",
     )
     shell = Shell(random)
-    core(shell, WING, mirror)
+    thin_core(shell, WING, mirror)
 
     def colour(area):
         if 0.42 <= area[2] and area[3] <= 0.58:
@@ -536,6 +557,7 @@ def wing(random, airframe, finishes, side):
         (0.85, 0.17),
         colour,
         (mirror,),
+        thin=True,
     )
     shell.cap(WING, 1, 0.0, "slate", 1, mirror)
     shell.block(WING, 0.985, 0.5, (0.05, 0.07, 0.03), "lamp", 0.0, mirror)
@@ -563,7 +585,7 @@ def fin(random, airframe, finishes, side):
     lean = (side * HINGE * math.cos(FIN_LEAN), 0, HINGE * math.sin(FIN_LEAN))
     pivot = joint(f"Fin{side}", FIN_ROOT * (side, 1, 1), airframe, lean, "-10 * yaw")
     shell = Shell(random)
-    core(shell, tilted_fin, mirror)
+    thin_core(shell, tilted_fin, mirror)
 
     def colour(area):
         return "accent" if (area[0] + area[1]) / 2 > 0.72 else "armour"
@@ -579,7 +601,7 @@ def fin(random, airframe, finishes, side):
         (0.7, 0.2),
         colour,
         (mirror,),
-        whole=True,
+        thin=True,
     )
     shell.cap(tilted_fin, 1, 0, "slate", 1, mirror)
     shell.build(f"Fin plate{side}", pivot, finishes)
@@ -611,7 +633,7 @@ def kestrel(jets=False):
     emission = 'nodes["Principled BSDF"].inputs["Emission Strength"].default_value'
     for side in (1, -1):
         throat = finishes[f"burn{side}"].node_tree
-        drive(throat, emission, -1, armature, f"46 * {burn(side)}")
+        drive(throat, emission, -1, armature, f"14 * {burn(side)}")
     for ignite in lighters:
         ignite(armature)
     return root, controls

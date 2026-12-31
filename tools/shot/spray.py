@@ -182,8 +182,9 @@ def rolling(hit, color):
     field = Field("Rolling dust", color)
     seed = hit.frame * 1.3
     old = age(hit.frame)
-    front = field.clock(f"{7 * hit.size} * (1 - exp(-2.2 * {old})) + 0.8 * {old}")
-    top = field.clock(f"{1.5 * hit.size} * (1 - exp(-2.5 * {old})) + 0.9 * {old}")
+    # It outruns the fire, so it hides the foot of the ball from the first frames.
+    front = field.clock(f"{8.5 * hit.size} * (1 - exp(-8 * {old})) + 1.2 * {old}")
+    top = field.clock(f"{1.7 * hit.size} * (1 - exp(-6 * {old})) + 0.9 * {old}")
     thin = field.clock(f"2.6 / (1 + 2.2 * {old})")
 
     flat = field.vector("MULTIPLY", field.place, (1, 1, 0))
@@ -217,23 +218,25 @@ def fireball(hit, color):
     )
     thin = field.clock(f"1.6 / (1 + ({old} / 0.5)**2)")
     frayed = field.clock(f"0.05 + 0.5 * min({old}, 1.2)")
-    cooled = field.clock(f"-0.3 + 0.9 * {old} + 0.5 * ({old})**2")
+    cooled = field.clock(f"-0.14 + 0.75 * {old} + 0.5 * ({old})**2")
     rent = field.clock(f"0.3 + 0.22 * min({old}, 1)")
 
     off = field.vector("SUBTRACT", field.place, field.lift(middle))
     ball = field.vector("SCALE", off)
     field.plug(ball.node.inputs["Scale"], field.math("DIVIDE", 1.0, radius))
     # The foot is drawn in, as air rushes under a climbing fire.
-    drawn = field.ramp(field.height(ball), 0.2, -1.1, 1, 1.5)
+    drawn = field.ramp(field.height(ball), 0.2, -1.1, 1, 1.2)
     reach = field.product(field.vector("LENGTH", ball), drawn)
 
     bent = field.vector("ADD", ball, (seed, seed * 0.7, seed * 0.3))
     lumps = field.noise(bent, 1.3, 2, seed)
     depth = field.math("SUBTRACT", 1.0, reach)
     billows = field.billows(bent, 2.1)
-    depth = field.math("ADD", depth, field.product(billows, 0.34))
+    curls = field.billows(bent, 5.2)
+    depth = field.math("ADD", depth, field.product(billows, 0.3))
+    depth = field.math("ADD", depth, field.product(curls, 0.12))
     depth = field.math("ADD", depth, field.product(lumps, 0.9))
-    depth = field.math("SUBTRACT", depth, 0.68)
+    depth = field.math("SUBTRACT", depth, 0.72)
 
     body = field.ramp(depth, 0, frayed)
     # Holes open in the soot as it ages, and the thrown dirt shows through them.
@@ -245,10 +248,11 @@ def fireball(hit, color):
     # Smoke this thick shows only its skin, so the skin itself carries the pattern:
     # hot veins between folds of soot, and dark creases between the billows.
     veins = field.ramp(field.noise(bent, 2.4, 6, seed + 3), 0.36, 0.64)
-    creased = field.math("ADD", field.product(billows, 0.6), 0.4)
-    heat = field.math("ADD", field.product(veins, creased, 0.85), depth)
+    folds = field.math("ADD", field.product(billows, 0.4), field.product(curls, 0.4))
+    creased = field.math("ADD", folds, 0.2)
+    heat = field.math("ADD", field.product(veins, creased, 0.95), depth)
     heat = field.ramp(field.math("SUBTRACT", heat, cooled), 0.15, 1)
-    glow = field.product(field.math("POWER", heat, 1.8), density, 4.2)
+    glow = field.product(field.math("POWER", heat, 2.0), density, 5)
     field.burn(heat, glow)
     return field.material
 
