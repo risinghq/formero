@@ -168,7 +168,7 @@ def enamel(name, color, wear=1.0):
     paint.set("Base Color", blend(paint.tree, bare, base, (0.2, 0.185, 0.17, 1)))
     paint.set("Metallic", bare)
     paint.set("Roughness", paint.ramp(paint.noise(7, 8), 0.3, 0.7, 0.38, 0.78))
-    paint.bump(paint.noise(55, 6), 0.0012, 0.006, warble=0.05)
+    paint.bump(paint.noise(55, 6), 0.0012, 0.006, warble=0.014)
     return paint.material
 
 

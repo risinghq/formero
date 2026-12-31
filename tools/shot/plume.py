@@ -12,8 +12,8 @@ from shot.rig import drive
 SEGMENTS = 48
 
 # Rows of (metres behind the nozzle, radius) at full thrust.
-FLAME = [(0, 0.66), (0.4, 0.62), (1.1, 0.5), (2.0, 0.36), (3.2, 0.18), (4.4, 0.02)]
-CORE = [(0, 0.42), (0.5, 0.36), (1.2, 0.24), (2.1, 0.11), (2.9, 0.01)]
+FLAME = [(0, 0.44), (0.4, 0.42), (1.1, 0.35), (2.0, 0.26), (3.2, 0.14), (4.4, 0.02)]
+CORE = [(0, 0.32), (0.5, 0.28), (1.2, 0.19), (2.1, 0.09), (2.9, 0.01)]
 HAZE = [(0, 0.45), (1.5, 0.6), (4, 0.95), (7, 1.3), (10, 1.6)]
 KNOTS = 5
 
@@ -151,7 +151,7 @@ def skins(side):
     haze = Gas(f"Haze{side}")
     haze.shine((1, 1, 1, 1), haze.facing(1.0), haze.along(10, 1.0))
     return (
-        ("Flame", FLAME, flame.material, "5 * thrust**2.5"),
+        ("Flame", FLAME, flame.material, "2.6 * thrust**2.5"),
         ("Core", CORE, core.material, "5 * thrust**3"),
         ("Diamonds", diamonds(), knots.material, "9 * thrust**5"),
         ("Haze", HAZE, haze.material, "0.2 + 0.4 * thrust"),

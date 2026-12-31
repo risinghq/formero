@@ -42,20 +42,22 @@ checks the footprint and the live and baked heights every half frame.
 
 [hero.py](../tools/hero.py) builds a four-second pass of the Kestrel through a
 canyon of scanned rock, with shells landing behind it. It renders only the
-frames you name. Download the scans and bake the effects once, then render:
+frames you name. Download the scans and bake the dust once, then render:
 
 ```sh
 python tools/shot/assets.py
-blender -b --factory-startup --python tools/effects.py -- blast wake
+blender -b --factory-startup --python tools/effects.py -- wake
 blender -b --factory-startup --python tools/hero.py -- 54 66 --steps
 ```
 
-[effects.py](../tools/effects.py) simulates one shell strike and the dust behind
-the jets, and leaves about 350 MB of VDB files in `dist/effects/`. `--look 4 9 16`
-also renders those frames of an effect alone, and `--keep` does so without
-baking. The shot plays the one strike several times, each with its own frame,
-place, size and turn, so you can move a strike without baking again. The dust
-follows the flight path: bake `wake` again after you change it.
+[effects.py](../tools/effects.py) simulates the dust behind the jets and leaves it
+as VDB files in `dist/effects/`. `--look 4 9 16` also renders those frames of it
+alone, and `--keep` does so without baking. The dust follows the flight path:
+bake `wake` again after you change it.
+
+The shell strikes need no simulation. [spray.py](../tools/shot/spray.py) computes
+the fire, the thrown dirt and the rolling dust of a strike from its age, so you
+can move, resize or retime one freely.
 
 [flight.py](../tools/shot/flight.py) simulates the flight from what the pilot
 does. The ailerons start a roll and an opposite input stops it, the bank pulls

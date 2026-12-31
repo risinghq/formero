@@ -118,17 +118,20 @@ def core(shell, surface, mirror=False, bay=None):
         shell.plate(surface, area, "structure", 0, -0.045, 0, mirror)
 
 
-def armour(shell, surface, areas, sizes, finish, sides=(False,)):
-    """Plate the areas. `finish` picks a material name from a plate's area."""
+def armour(shell, surface, areas, sizes, finish, sides=(False,), whole=False):
+    """Plate the areas. `finish` picks a material name from a plate's area.
+
+    `whole` skin has no hatches or louvers.
+    """
     random = shell.random
     for area in areas:
         for plate in divide(random, surface, area, *sizes):
-            kind = random.random()
+            kind = random.uniform(0.13, 1) if whole else random.random()
             for mirror in sides:
-                if kind < 0.07:
+                if kind < 0.03:
                     hatch(shell, surface, plate, finish(plate), mirror)
                     continue
-                if kind < 0.13:
+                if kind < 0.06:
                     louvers(shell, surface, plate, mirror)
                     continue
                 lift = 0.022 if kind > 0.82 else 0.004 * random.random()
@@ -204,13 +207,33 @@ def lettering(name, words, surface, corner, height, joint, finish, mirror=False)
     bpy.context.scene.collection.objects.link(item)
 
 
+TAIL = body(
+    [
+        (3.9, 1.18, 0.64, 0.06, 3.0),
+        (4.25, 0.98, 0.54, 0.08, 2.8),
+        (4.6, 0.64, 0.38, 0.11, 2.4),
+        (4.8, 0.36, 0.26, 0.13, 2.0),
+    ]
+)
+
+
+def tail_cone(shell):
+    """Close the fuselage behind the engines, down to the small power unit's outlet."""
+    core(shell, TAIL)
+    for start, end, finish in ((0, 0.45, "armour"), (0.45, 0.86, "slate")):
+        for side in range(4):
+            shell.plate(TAIL, (start, end, side / 4, (side + 1) / 4), finish)
+    shell.plate(TAIL, (0.86, 1, 0, 1), "steel", 0, 0.008)
+    shell.cap(TAIL, 0.93, -0.03, "structure", 1)
+
+
 def hull(random, root, finishes):
     airframe = joint("Airframe", (0, 0, 0), root)
     shell = Shell(random)
     both = (False, True)
 
     core(shell, FUSELAGE, bay=NOSE_BAY)
-    shell.cap(FUSELAGE, 1, -0.045, "structure", 1)
+    tail_cone(shell)
     shell.cap(FUSELAGE, 0, 0, "steel", -1)
 
     def colour(area):
@@ -240,7 +263,7 @@ def hull(random, root, finishes):
 
     machinery(shell, both)
     for mirror in both:
-        shell.clutter(FUSELAGE, (0.58, 0.92, 0.02, 0.12), 18, 0.12, mirror)
+        shell.clutter(FUSELAGE, (0.62, 0.8, 0.05, 0.1), 5, 0.07, mirror)
     shell.build("Hull", airframe, finishes)
     cockpit(random, airframe, finishes)
     gear.doors(random, airframe, finishes, FUSELAGE, NOSE_BAY, "N")
@@ -556,6 +579,7 @@ def fin(random, airframe, finishes, side):
         (0.7, 0.2),
         colour,
         (mirror,),
+        whole=True,
     )
     shell.cap(tilted_fin, 1, 0, "slate", 1, mirror)
     shell.build(f"Fin plate{side}", pivot, finishes)

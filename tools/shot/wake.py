@@ -3,7 +3,8 @@
 from pathlib import Path
 
 from mathutils import Vector
-from shot import blast, flight, world
+from shot import flight, smoke, world
+from shot.blast import DUST
 
 CACHE = Path("dist/effects/wake")
 SIZE = Vector((26, 124, 10))
@@ -19,11 +20,10 @@ def simulate(random, voxel):
     The harder an engine pushes, the more dust it lifts and the faster.
     """
     for side in (-1, 1):
-        jet = blast.emitter(
+        jet = smoke.emitter(
             f"Jet wash {side}",
             1.0,
             (0, 0, 0),
-            "SMOKE",
             temperature=0.05,
             use_initial_velocity=True,
             velocity_factor=0,
@@ -45,15 +45,15 @@ def simulate(random, voxel):
             flow.velocity_coord = Vector((side * 3.5, 8, 4)) * force
             flow.keyframe_insert("velocity_coord", frame=frame)
 
-    box, air = blast.domain(SIZE, voxel, LENGTH, CACHE)
+    box, air = smoke.domain(SIZE, voxel, LENGTH, CACHE)
     air.vorticity = 0.35
     air.beta = 1.2
     air.noise_strength = 1.6
     air.use_dissolve_smoke = True
     air.dissolve_speed = 80
-    blast.bake(box)
+    smoke.bake(box)
 
 
 def show(first):
-    material = blast.smoke("Jet wash", blast.DUST, 0.7, SIZE, torn=2.0)
-    return blast.cloud("Jet wash", CACHE, material, SIZE, first, LENGTH)
+    material = smoke.dust("Jet wash", DUST, 0.7, SIZE, torn=2.0)
+    return smoke.cloud("Jet wash", CACHE, material, SIZE, first, LENGTH)

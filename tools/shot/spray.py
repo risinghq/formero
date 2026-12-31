@@ -9,13 +9,19 @@ spikes grow, slow down and fall with no simulation, and all lead to one point.
 from math import radians
 
 import bpy
-from mathutils import Vector
 from shot.flight import FPS
 from shot.passes import use_light
 
 # Air slows the dirt: the share of its speed lost in a second.
 DRAG = 1.7
 GRAVITY = 9.8
+SOOT = (0.13, 0.105, 0.085, 1)
+
+# A blackbody this cool turns pink in the film's view transform, so the fire's
+# colours are picked by eye.
+EMBER = (1, 0.13, 0.01, 1)
+FLAME = (1, 0.36, 0.05, 1)
+HOT = (1, 0.5, 0.13, 1)
 
 
 class Field:
@@ -34,8 +40,8 @@ class Field:
         for part, socket in zip(self.parts, both.inputs, strict=True):
             part.inputs["Color"].default_value = color
             self.tree.links.new(part.outputs[0], socket)
-        output = self.tree.nodes.new("ShaderNodeOutputMaterial")
-        self.tree.links.new(both.outputs[0], output.inputs["Volume"])
+        self.output = self.tree.nodes.new("ShaderNodeOutputMaterial")
+        self.tree.links.new(both.outputs[0], self.output.inputs["Volume"])
         self.place = self.tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
 
     def plug(self, socket, value):
@@ -47,6 +53,23 @@ class Field:
     def fill(self, density):
         for part in self.parts:
             self.plug(part.inputs["Density"], density)
+
+    def burn(self, heat, strength):
+        """Add fire: ember red where `heat` is low, pale yellow where it is one."""
+        color = self.tree.nodes.new("ShaderNodeValToRGB")
+        self.plug(color.inputs[0], heat)
+        stops = color.color_ramp.elements
+        stops[0].color, stops[1].color = EMBER, HOT
+        stops.new(0.5).color = FLAME
+
+        fire = self.tree.nodes.new("ShaderNodeEmission")
+        self.plug(fire.inputs["Color"], color.outputs[0])
+        self.plug(fire.inputs["Strength"], strength)
+        both = self.tree.nodes.new("ShaderNodeAddShader")
+        cold = self.output.inputs["Volume"].links[0].from_socket
+        self.tree.links.new(cold, both.inputs[0])
+        self.tree.links.new(fire.outputs[0], both.inputs[1])
+        self.tree.links.new(both.outputs[0], self.output.inputs["Volume"])
 
     def clock(self, expression):
         """A number that Blender works out again at every frame."""
@@ -90,6 +113,16 @@ class Field:
         node.inputs["Scale"].default_value = scale
         node.inputs["Detail"].default_value = detail
         return node.outputs[0]
+
+    def billows(self, place, scale):
+        """One at the crown of each round billow, zero in the creases between."""
+        node = self.tree.nodes.new("ShaderNodeTexVoronoi")
+        node.inputs["Scale"].default_value = scale
+        node.inputs["Detail"].default_value = 2
+        node.inputs["Roughness"].default_value = 0.45
+        node.normalize = True
+        self.plug(node.inputs["Vector"], place)
+        return self.ramp(node.outputs["Distance"], 0.6, 0.05)
 
     def ramp(self, value, start, end, low=0.0, high=1.0):
         node = self.tree.nodes.new("ShaderNodeMapRange")
@@ -167,15 +200,71 @@ def rolling(hit, color):
     return field.material
 
 
+def fireball(hit, color):
+    """Burning fuel that swells, climbs, and cools from the outside in to soot.
+
+    It is one ball whose surface is pushed out in billows. The billows are laid on
+    the ball's own scale, so they grow with it.
+    """
+    field = Field("Fireball", color)
+    seed = hit.frame * 2.9
+    old = age(hit.frame)
+    radius = field.clock(
+        f"{hit.size} * (4.6 * (1 - exp(-7 * {old})) + 1.1 * ({old})**0.7)"
+    )
+    middle = field.clock(
+        f"{hit.size} * (2.6 * (1 - exp(-7 * {old})) + 3.4 * ({old})**0.8)"
+    )
+    thin = field.clock(f"1.6 / (1 + ({old} / 0.5)**2)")
+    frayed = field.clock(f"0.05 + 0.5 * min({old}, 1.2)")
+    cooled = field.clock(f"-0.3 + 0.9 * {old} + 0.5 * ({old})**2")
+    rent = field.clock(f"0.3 + 0.22 * min({old}, 1)")
+
+    off = field.vector("SUBTRACT", field.place, field.lift(middle))
+    ball = field.vector("SCALE", off)
+    field.plug(ball.node.inputs["Scale"], field.math("DIVIDE", 1.0, radius))
+    # The foot is drawn in, as air rushes under a climbing fire.
+    drawn = field.ramp(field.height(ball), 0.2, -1.1, 1, 1.5)
+    reach = field.product(field.vector("LENGTH", ball), drawn)
+
+    bent = field.vector("ADD", ball, (seed, seed * 0.7, seed * 0.3))
+    lumps = field.noise(bent, 1.3, 2, seed)
+    depth = field.math("SUBTRACT", 1.0, reach)
+    billows = field.billows(bent, 2.1)
+    depth = field.math("ADD", depth, field.product(billows, 0.34))
+    depth = field.math("ADD", depth, field.product(lumps, 0.9))
+    depth = field.math("SUBTRACT", depth, 0.68)
+
+    body = field.ramp(depth, 0, frayed)
+    # Holes open in the soot as it ages, and the thrown dirt shows through them.
+    shred = field.math("SUBTRACT", field.noise(bent, 3.4, 5, seed), rent)
+    torn = field.ramp(shred, -0.08, 0.14, 0.06, 1)
+    density = field.product(body, torn, thin)
+    field.fill(density)
+
+    # Smoke this thick shows only its skin, so the skin itself carries the pattern:
+    # hot veins between folds of soot, and dark creases between the billows.
+    veins = field.ramp(field.noise(bent, 2.4, 6, seed + 3), 0.36, 0.64)
+    creased = field.math("ADD", field.product(billows, 0.6), 0.4)
+    heat = field.math("ADD", field.product(veins, creased, 0.85), depth)
+    heat = field.ramp(field.math("SUBTRACT", heat, cooled), 0.15, 1)
+    glow = field.product(field.math("POWER", heat, 1.8), density, 4.2)
+    field.burn(heat, glow)
+    return field.material
+
+
 def fill(scene, hit, name, material, size, step, length):
-    """Fill a box over the crater with a material, sampled every `step` metres."""
+    """Fill a box over the crater with a material, sampled every `step` metres.
+
+    `size` is the box's width and its height.
+    """
+    wide, tall = size
     bpy.ops.mesh.primitive_cube_add(size=1)
     box = bpy.context.object
     box.name = name
     for vertex in box.data.vertices:
-        vertex.co = Vector(
-            (vertex.co.x * size, vertex.co.y * size, (vertex.co.z + 0.5) * size / 2 - 2)
-        )
+        x, y, z = vertex.co
+        vertex.co = (x * wide, y * wide, (z + 0.5) * tall - 2)
     box.location = hit.place
     box.rotation_euler.z = hit.turn + radians(20)
     box.data.materials.append(material)
@@ -183,7 +272,7 @@ def fill(scene, hit, name, material, size, step, length):
 
     # Cycles takes a tenth of the box's shortest side as its step.
     material.cycles.volume_step_rate = step / (
-        size / 20 * scene.cycles.volume_step_rate
+        min(size) / 10 * scene.cycles.volume_step_rate
     )
     for frame, hidden in (
         (hit.frame - 1, True),
@@ -196,6 +285,12 @@ def fill(scene, hit, name, material, size, step, length):
 
 
 def throw(scene, hit, earth, dust):
-    """The spikes and the rolling dust of one strike."""
-    fill(scene, hit, "Spikes", spikes(hit, earth), 42 * hit.size**0.5, 0.4, 60)
-    fill(scene, hit, "Rolling dust", rolling(hit, dust), 20 * hit.size, 0.4, 96)
+    """The fire, the spikes and the rolling dust of one strike."""
+    size = hit.size
+    around = (18 * size, 18 * size)
+    fill(scene, hit, "Fireball", fireball(hit, SOOT), around, 0.28 * size, 96)
+    # Smaller boxes would cut the longest spikes along a straight line.
+    spread = (52 * size**0.5, 36 * size**0.5)
+    fill(scene, hit, "Spikes", spikes(hit, earth), spread, 0.4, 60)
+    low = (24 * size, 8 * size)
+    fill(scene, hit, "Rolling dust", rolling(hit, dust), low, 0.4, 96)

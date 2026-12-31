@@ -1,9 +1,9 @@
-"""Simulate the smoke, fire and dust that the hero shot plays back.
+"""Simulate the dust that the hero shot plays back.
 
 Run it with Blender from the repository root:
 
-    blender -b --factory-startup --python tools/effects.py -- blast
-    blender -b --factory-startup --python tools/effects.py -- blast --look 6 14 30
+    blender -b --factory-startup --python tools/effects.py -- wake
+    blender -b --factory-startup --python tools/effects.py -- wake --look 6 14 30
 
 Each simulation leaves VDB files in `dist/effects/`. `--look` also renders
 those frames of it alone, in plain sunlight. `--keep` looks at the files of an
@@ -23,9 +23,9 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from shot import blast, wake, world
+from shot import wake, world
 
-EFFECTS = {"blast": blast, "wake": wake}
+EFFECTS = {"wake": wake}
 
 
 def look(name, frames):
