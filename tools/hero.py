@@ -33,7 +33,7 @@ LOOK = comp.Look(
     fog=0.07,
     printed=-0.6,
     exposure={"fire": 1, "flash": -3, "burner": -1.5, "sky": 0.6},
-    tint={"fire": (1, 0.95, 0.05, 1), "sky": (0.97, 1, 0.94, 1)},
+    tint={"fire": (1, 0.75, 0.05, 1), "sky": (0.97, 1, 0.94, 1)},
     fog_color=(0.72, 0.7, 0.68, 1),
 )
 
