@@ -496,8 +496,9 @@ def flame_color(stops):
 def light_mix(tree, passes, look):
     """Denoise each light alone and set its exposure and tint. Returns them by name.
 
-    The albedo and normal passes stay out of it. In dust and motion blur they
-    are noise themselves, and the denoiser draws that noise as worms.
+    The surface's colour and normal guide the denoiser, or it wipes out fine
+    texture. In dust and motion blur those guides are noise themselves, so they
+    must be denoised first. Used raw, they put their noise in the picture.
     """
     lights = {}
     for name in LIGHTS:
@@ -507,7 +508,10 @@ def light_mix(tree, passes, look):
 
         clean = tree.nodes.new("CompositorNodeDenoise")
         clean.label = f"Clean {name}"
+        clean.inputs["Prefilter"].default_value = "Accurate"
         tree.links.new(source, clean.inputs["Image"])
+        for guide in ("Albedo", "Normal"):
+            tree.links.new(passes.outputs[f"Denoising {guide}"], clean.inputs[guide])
 
         level = tree.nodes.new("CompositorNodeExposure")
         level.label = f"{name.capitalize()} level"
