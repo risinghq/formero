@@ -42,29 +42,43 @@ checks the footprint and the live and baked heights every half frame.
 
 [hero.py](../tools/hero.py) builds a four-second pass of the Kestrel through a
 canyon of scanned rock, with shells landing behind it. It renders only the
-frames you name. Download the scans and bake the dust once, then render:
+frames you name. Download the scans and bake the simulations once, then render:
 
 ```sh
 python tools/shot/assets.py
 blender -b --factory-startup --python tools/effects.py -- wake
+blender -b --factory-startup --python tools/effects.py -- burst
 blender -b --factory-startup --python tools/hero.py -- 54 66 --steps
 ```
 
-[effects.py](../tools/effects.py) simulates the dust behind the jets and leaves it
-as VDB files in `dist/effects/`. `--look 4 9 16` also renders those frames of it
+[effects.py](../tools/effects.py) simulates the dust behind the jets (`wake`) and
+a shell's fireball (`burst`), and leaves them as VDB files in `dist/effects/`. `--look 4 9 16` also renders those frames of it
 alone, and `--keep` does so without baking. The dust follows the flight path:
 bake `wake` again after you change it.
 
-The shell strikes need no simulation. [spray.py](../tools/shot/spray.py) computes
-the fire, the thrown dirt and the dust of a strike from its age, so you can move,
-resize or retime one freely. The fire is several uneven masses joined into one,
-because a single ball reads as CG. [blast.py](../tools/shot/blast.py) adds a lamp
-that lights only the smoke, since the flames barely do.
+A shell strike is built from parts, each tested alone before it joins the others:
 
-`hero.py` calls `bake` before each frame, which stores the smoke as voxels. A
+- [burst.py](../tools/shot/burst.py) is the fire. Jets of fuel lumps leave the crater at
+  uneven speeds, burn and turn to soot. The emitter gives the burst its shape, so
+  change the lumps before the shading. All strikes play one bake, turned and
+  scaled.
+- [grit.py](../tools/shot/grit.py) is the sand and clods, as separate grains. Smoke
+  alone has no grain, and grains wider than a hand look like balls.
+- [spray.py](../tools/shot/spray.py) is the hanging dirt and the dust on the
+  ground.
+- [blast.py](../tools/shot/blast.py) joins them, throws the large rocks and adds
+  the light. One lamp lights only the smoke, since the flames barely do.
+
+Only the fire is simulated, so you can move, resize or retime a strike freely.
+
+[world.py](../tools/shot/world.py) gives the ground its relief as geometry. A bump
+map casts no shadow, and the ground looks smooth under a low sun. It welds each
+rock scan before it weathers it, since an open texture seam shows as a crack.
+
+`hero.py` calls `bake` before each frame, which stores the dirt and dust as voxels. A
 shader that computed the same noise at every step of every ray took most of the
 render time. The voxels are coarser in small renders, so judge the edges of smoke
-and small fireballs at full size.
+at full size.
 
 [flight.py](../tools/shot/flight.py) simulates the flight from what the pilot
 does. The ailerons start a roll and an opposite input stops it, the bank pulls

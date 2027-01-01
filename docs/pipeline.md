@@ -44,7 +44,9 @@ part can be judged alone.
    `tools/hero.py -- 0 8 16 24 --draft`. Every turn needs a visible cause.
 5. **Look stills.** Render three or four frames at 25%. Fix the light first, then
    materials, then wear and dirt.
-6. **Effects.** Add smoke, fire and dust one at a time.
+6. **Effects.** Split each effect into layers, such as fire, soot, clods, sand and
+   dust. Get the source right first, since it sets the shape. Then bake or render
+   each layer alone, and add them one at a time.
 7. **Finish.** Set the compositor layers with `--finish`. Mute each layer once,
    and drop it if you cannot see the difference.
 8. **Review.** Show the frames beside the photographs to someone who has not seen

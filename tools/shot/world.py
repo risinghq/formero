@@ -6,6 +6,7 @@ The aircraft flies along Y through a wash at X = 0. Distances are in metres.
 import math
 from random import Random
 
+import bmesh
 import bpy
 from mathutils import Euler, Vector, noise
 from shot.assets import STORE
@@ -38,6 +39,9 @@ TIERS = {
 }
 CANYON = (-150, 430)
 
+# The height in metres between the lowest and the highest grain of the ground.
+RELIEF = 0.11
+
 
 def height(x, y):
     """Ground level: a flat wash that rises into rough banks."""
@@ -45,7 +49,16 @@ def height(x, y):
     rise = 7 * (1 - math.exp(-((bank / 26) ** 2)))
     drift = 0.5 * noise.noise(Vector((x / 14, y / 19, 3)))
     ripple = 0.09 * noise.noise(Vector((x / 1.7, y / 2.3, 8)))
-    return rise + drift + ripple
+    return rise + drift + ripple + eroded(x, y)
+
+
+def eroded(x, y):
+    """What floods cut and left: narrow channels down the wash, and low lumps."""
+    wander = 1.3 * noise.noise(Vector((x / 6, y / 6, 21)))
+    channel = 1 - abs(noise.noise(Vector((x / 2.6 + wander, y / 11, 31)))) * 2
+    cut = 0.2 * max(0.0, channel) ** 5
+    lumps = 0.07 * noise.fractal(Vector((x / 0.9, y / 0.9, 41)), 1.0, 2.1, 3)
+    return lumps - cut
 
 
 def texture(tree, name, short, vector):
@@ -140,15 +153,17 @@ def sand():
     tracks = tyre_tracks(tree, coords)
 
     def surface(short):
+        crust = texture(tree, "mud_cracked_dry_03", short, dried)
+        if short == "diffuse":
+            # The scan is half as bright again as the sand, and burns out in the sun.
+            crust = blend(tree, 1, crust, (0.62, 0.6, 0.57, 1), "MULTIPLY")
         loose = blend(
             tree,
             trail,
             texture(tree, "gravelly_sand", short, fine),
             texture(tree, "rocky_trail_02", short, broad),
         )
-        return blend(
-            tree, mud, loose, texture(tree, "mud_cracked_dry_03", short, dried)
-        )
+        return blend(tree, mud, loose, crust)
 
     muted = tree.nodes.new("ShaderNodeHueSaturation")
     muted.inputs["Saturation"].default_value = 0.6
@@ -170,10 +185,14 @@ def sand():
 
     pressed = reckon(tree, "MULTIPLY", tracks, 0.8)
     relief = reckon(tree, "SUBTRACT", surface("height"), pressed)
-    bump = tree.nodes.new("ShaderNodeBump")
-    bump.inputs["Distance"].default_value = 0.07
-    tree.links.new(relief, bump.inputs["Height"])
-    tree.links.new(bump.outputs[0], shader.inputs["Normal"])
+    # Real geometry, so that pebbles and crust cast shadows under a low sun.
+    raised = tree.nodes.new("ShaderNodeDisplacement")
+    raised.inputs["Midlevel"].default_value = 0.4
+    raised.inputs["Scale"].default_value = RELIEF
+    tree.links.new(relief, raised.inputs["Height"])
+    output = next(node for node in tree.nodes if node.type == "OUTPUT_MATERIAL")
+    tree.links.new(raised.outputs[0], output.inputs["Displacement"])
+    material.displacement_method = "BOTH"
     return material
 
 
@@ -205,6 +224,15 @@ def patch(name, material, center, size, step, drop=0.0, hole=None):
     mesh.shade_smooth()
     ground = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(ground)
+    return ground
+
+
+def dice(ground):
+    """Split the ground into pieces a few pixels wide, for its relief to move."""
+    relief = ground.modifiers.new("Relief", "SUBSURF")
+    relief.subdivision_type = "SIMPLE"
+    relief.use_adaptive_subdivision = True
+    relief.adaptive_pixel_size = 2.5
 
 
 def inside(point, square, margin):
@@ -430,6 +458,51 @@ def load(name, dust=0.0):
     return meshes
 
 
+def whole(mesh):
+    """Weld a rock along its texture seams and close its open underside.
+
+    Shaping pulls an unwelded seam apart, and the lens sees black through the
+    crack or up into the hollow shell.
+    """
+    shape = bmesh.new()
+    shape.from_mesh(mesh)
+    bmesh.ops.remove_doubles(shape, verts=shape.verts, dist=1e-4 * max(extent(mesh)))
+    rim = [edge for edge in shape.edges if edge.is_boundary]
+    bmesh.ops.holes_fill(shape, edges=rim, sides=0)
+    shape.to_mesh(mesh)
+    shape.free()
+
+    # The imported normals belong to the split mesh.
+    kept = mesh.attributes.get("custom_normal")
+    if kept:
+        mesh.attributes.remove(kept)
+    mesh.shade_smooth()
+    return mesh
+
+
+def broken(mesh, seed):
+    """A copy of a boulder with its flat faces weathered out of true.
+
+    The scans are of split granite, whose planes read as cut blocks once they
+    stand many metres tall. Each copy is squashed, hollowed and chipped its own way.
+    """
+    rock = mesh.copy()
+    size = max(extent(mesh))
+    random = Random(seed)
+    squash = [random.uniform(0.75, 1.2) for _ in range(3)]
+    shift = Vector((seed * 7.3, seed * 3.1, seed * 5.7))
+    for vertex, normal in zip(rock.vertices, [v.normal.copy() for v in mesh.vertices]):
+        spot = vertex.co / size
+        hollow = noise.noise(spot * 2.3 + shift)
+        # Soft beds weather back between hard ones, and leave ledges.
+        bed = abs(noise.noise(Vector((spot.x, spot.y, spot.z * 9)) + shift))
+        chipped = noise.ridged_multi_fractal(spot * 5 + shift, 0.9, 2.1, 4, 1.0, 2.0)
+        push = 0.07 * hollow - 0.035 * bed - 0.007 * chipped
+        moved = vertex.co + normal * push * size
+        vertex.co = [moved[axis] * squash[axis] for axis in range(3)]
+    return rock
+
+
 def place(mesh, x, y, scale, turn, sink=0.12, tilt=(0, 0)):
     """Stand a scan on the ground, sunk a little so no edge floats."""
     item = bpy.data.objects.new(mesh.name, mesh)
@@ -451,7 +524,7 @@ def talus(random, meshes, near, far):
             fall = random.random()
             x = side * (32 - 12 * fall**1.5)
             size = min(0.22 / (1 - random.random()) ** 0.62, 3.6 - 2 * fall)
-            tilt = (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3))
+            tilt = (random.gauss(0, 0.45), random.gauss(0, 0.45))
             turn = random.uniform(0, math.tau)
             mesh = random.choice(meshes)
             y = random.uniform(near, far)
@@ -625,10 +698,7 @@ def scatter(random, meshes, count, area, sizes, keep_clear=None, sink=0.05):
 def foreground(boulders, shrubs, eye):
     """Crowd one side of the lens, so the shot has a near, a middle and a far."""
     x, y = eye[0], eye[1]
-    near = [
-        place(boulders[0], x + 0.75, y + 2.2, 0.34, 0.7, 0.24),
-        place(boulders[-1], x + 0.1, y + 4.2, 0.4, 2.1, 0.17),
-    ]
+    near = [place(boulders[0], x + 0.75, y + 2.2, 0.34, 0.7, 0.45)]
     place(shrubs[0], x + 0.35, y + 1.7, 0.9, 0.4, 0.02)
     place(shrubs[-1], x - 1.6, y + 2.4, 0.9, 2.2, 0.02)
     return near
@@ -733,16 +803,17 @@ def desert(scene, eye, path, flagged):
     random = Random(11)
     material = sand()
     near_ground = ((eye[0], eye[1] + 22), 56)
-    patch("Near ground", material, *near_ground, 0.14)
-    patch("Middle ground", material, (0, eye[1] + 70), 150, 0.4, hole=near_ground)
+    dice(patch("Near ground", material, *near_ground, 0.14))
+    dice(patch("Middle ground", material, (0, eye[1] + 70), 150, 0.4, hole=near_ground))
     patch("Far ground", material, (0, 260), 900, 3, 0.35)
     walls(Random(2))
 
     boulders = [
-        mesh
+        whole(mesh)
         for name in ("02", "03", "05")
         for mesh in load(f"namaqualand_boulder_{name}", 0.5)
     ]
+    boulders = [broken(mesh, seed) for seed in range(4) for mesh in boulders]
     for boulder in {slot for mesh in boulders for slot in mesh.materials}:
         wear(boulder, 0.07)
         bank_sand(boulder, 0.15, 0.5)
@@ -755,9 +826,10 @@ def desert(scene, eye, path, flagged):
     near = ((eye[0] - 9, eye[0] + 9), (eye[1] + 0.8, eye[1] + 26))
     middle = (0, eye[1] + 14, 9)
     fallen += scatter(random, boulders, 90, wash, (0.3, 1.5), middle, 0.35)
-    scatter(random, load("namaqualand_boulders_01", 0.5), 60, wash, (0.6, 1.8), clear)
-    rocks = load("namaqualand_rocks_01", 0.75)
-    stones = load("namaqualand_stones_01", 0.75)
+    blocks = [whole(mesh) for mesh in load("namaqualand_boulders_01", 0.5)]
+    scatter(random, blocks, 60, wash, (0.6, 1.8), clear)
+    rocks = [whole(mesh) for mesh in load("namaqualand_rocks_01", 0.75)]
+    stones = [whole(mesh) for mesh in load("namaqualand_stones_01", 0.75)]
     for scans, low, high in ((rocks, 0.06, 0.12), (stones, 0.02, 0.05)):
         for scan in {slot for mesh in scans for slot in mesh.materials}:
             bank_sand(scan, low, high)
@@ -780,3 +852,7 @@ def desert(scene, eye, path, flagged):
     litter = Random(17)
     scatter(litter, rocks, 700, beyond, (0.4, 2.4), None, 0.1)
     scatter(litter, stones, 3000, beyond, (0.4, 1.8), None, 0.03)
+    # Gravel thickens up the slopes, toward the walls it fell from.
+    for slope in ((-30, -8), (8, 30)):
+        scatter(litter, stones, 6000, (slope, beyond[1]), (0.3, 2), None, 0.03)
+        scatter(litter, rocks, 1200, (slope, beyond[1]), (0.3, 2.6), None, 0.1)

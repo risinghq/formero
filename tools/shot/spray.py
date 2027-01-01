@@ -19,20 +19,14 @@ from shot.passes import use_light
 # Air slows the dirt: the share of its speed lost in a second.
 DRAG = 1.7
 GRAVITY = 9.8
-SOOT = (0.2, 0.165, 0.135, 1)
 
-# A blackbody this cool turns pink in the film's view transform, so the fire's
-# colours are picked by eye.
-EMBER = (1, 0.13, 0.01, 1)
-FLAME = (1, 0.36, 0.05, 1)
-HOT = (1, 0.5, 0.13, 1)
 
 # Marks the object that bakes a cloud, and points to the cloud.
 CLOUD = "cloud"
 
 
-def smoke(name, color, growth, grain=1.3, burns=False):
-    """A volume material that reads its density, and its heat, from voxels.
+def smoke(name, color, growth, grain=1.3):
+    """A volume material that reads its density from voxels.
 
     `growth` is a driver for the size the cloud has grown to. The smoke is torn
     finer than the voxels by a pattern that grows along, `grain` tears to a unit.
@@ -64,8 +58,6 @@ def smoke(name, color, growth, grain=1.3, burns=False):
         part.inputs["Color"].default_value = color
         tree.links.new(density, part.inputs["Density"])
     result = add(scatter.outputs[0], absorb.outputs[0])
-    if burns:
-        result = add(result, flames(tree, read("heat"), density))
 
     output = tree.nodes.new("ShaderNodeOutputMaterial")
     tree.links.new(result, output.inputs["Volume"])
@@ -102,31 +94,6 @@ def tear(tree, density, growth, grain):
     tree.links.new(density, torn.inputs[0])
     tree.links.new(cut.outputs[0], torn.inputs[1])
     return torn.outputs[0]
-
-
-def flames(tree, heat, density):
-    """Fire: ember red where `heat` is low, pale yellow where it is one."""
-    color = tree.nodes.new("ShaderNodeValToRGB")
-    tree.links.new(heat, color.inputs[0])
-    stops = color.color_ramp.elements
-    stops[0].color, stops[1].color = EMBER, HOT
-    stops.new(0.5).color = FLAME
-
-    def multiply(first, second):
-        node = tree.nodes.new("ShaderNodeMath")
-        node.operation = "MULTIPLY"
-        tree.links.new(first, node.inputs[0])
-        if isinstance(second, bpy.types.NodeSocket):
-            tree.links.new(second, node.inputs[1])
-        else:
-            node.inputs[1].default_value = second
-        return node.outputs[0]
-
-    fire = tree.nodes.new("ShaderNodeEmission")
-    tree.links.new(color.outputs[0], fire.inputs["Color"])
-    glow = multiply(multiply(multiply(heat, heat), density), 3)
-    tree.links.new(glow, fire.inputs["Strength"])
-    return fire.outputs[0]
 
 
 class Field:
@@ -304,25 +271,31 @@ def flown(hit):
     return f"(1 - exp(-{DRAG} * {age(hit.frame)})) / {DRAG}"
 
 
+def fallen(hit):
+    """Metres that gravity has pulled the thrown dirt down by."""
+    old = age(hit.frame)
+    return f"{GRAVITY / DRAG} * ({old} - (1 - exp(-{DRAG} * {old})) / {DRAG})"
+
+
 def spikes(hit):
     """Dark earth in jets of every length, fastest and thickest near upright."""
     field = Field("Spikes")
     seed = hit.frame * 3.7
     old = age(hit.frame)
     reach = field.clock(flown(hit))
-    fallen = field.clock(
-        f"{GRAVITY / DRAG} * ({old} - (1 - exp(-{DRAG} * {old})) / {DRAG})"
-    )
+    drop = field.clock(fallen(hit))
     # Dirt packed tighter than this has an edge as hard as a solid's.
     thin = field.clock(f"min(1.3, (0.2 / (0.05 + {old}))**1.3) * exp(-{old} / 1.1)")
 
     # The air bends the spikes and mixes them into one cloud as they slow down.
     wander = field.clock(f"0.5 + 4 * {old}")
     stirred = field.stir(field.place, 0.16, wander, seed)
-    risen = field.vector("ADD", stirred, field.lift(fallen))
+    risen = field.vector("ADD", stirred, field.lift(drop))
     slowness = field.math("DIVIDE", 1.0, reach)
     launch = field.vector("SCALE", risen)
     field.plug(launch.node.inputs["Scale"], slowness)
+    # Air tears at the sides of a spike, or it stands as a smooth cone.
+    launch = field.stir(launch, 0.3, 9, seed + 3)
     aim = field.vector("NORMALIZE", launch)
     speed = field.vector("LENGTH", launch)
 
@@ -345,7 +318,10 @@ def spikes(hit):
     fastest = field.product(fastest, upright, hit.size**0.5)
 
     tip = field.ramp(field.math("SUBTRACT", fastest, speed), 0, 8)
-    clods = field.ramp(field.noise(launch, 0.42, 8, seed), 0.4, 0.64)
+    # Packed at the root, and broken into clods toward the tip.
+    spent = field.product(field.math("DIVIDE", speed, fastest), 0.2)
+    clods = field.math("SUBTRACT", field.noise(launch, 0.5, 9, seed), spent)
+    clods = field.ramp(clods, 0.3, 0.46)
     field.grids["density"] = field.product(tip, clods, thin, 6.5 * (2 - hit.fuel))
     wide = hit.size**0.5
     farthest = f"90 * {flown(hit)} + 2"
@@ -370,11 +346,14 @@ def rolling(hit):
     edge = field.math("DIVIDE", out, field.math("MULTIPLY", front, ragged))
     ring = field.ramp(edge, 1.0, 0.55)
 
-    puffs = field.ramp(field.noise(field.place, 0.28, 6, seed), 0.3, 0.7, 0.1, 1.5)
+    # Round heads stand over dark creases, so the sun can model the dust.
+    heads = field.billows(field.bend(field.place, seed), 0.42)
+    puffs = field.ramp(field.noise(field.place, 0.28, 6, seed), 0.3, 0.7, 0.1, 1)
+    puffs = field.math("ADD", puffs, field.product(heads, 0.7))
     level = field.math("DIVIDE", field.height(field.place), top)
     under = field.ramp(field.math("DIVIDE", level, puffs), 1.0, 0.1)
-    torn = field.ramp(field.noise(field.place, 0.7, 5, seed + 2), 0.32, 0.66)
-    field.grids["density"] = field.product(ring, under, torn, thin)
+    torn = field.ramp(field.noise(field.place, 0.7, 5, seed + 2), 0.36, 0.6)
+    field.grids["density"] = field.product(ring, under, torn, thin, 1.6)
     half = field.math("MULTIPLY", front, 1.15)
     field.sample(half, field.math("MULTIPLY", top, 1.5), (220, 70))
     return field
@@ -438,100 +417,6 @@ def kicked(hit):
     return field
 
 
-def masses(field, ball, seed):
-    """Distance to the skin of a few uneven burning masses, negative inside.
-
-    One round source always shows its outline, however rough its skin is.
-    """
-    nearest = None
-    for index in range(5):
-        turn = seed + index * 2.4
-        middle = (0.55 * cos(turn), 0.55 * sin(turn), 0.5 * sin(1.7 * turn))
-        size = 0.68 + 0.2 * sin(3 * seed + 1.9 * index)
-        off = field.vector("SUBTRACT", ball, middle)
-        skin = field.math("SUBTRACT", field.vector("LENGTH", off), size)
-        if nearest is None:
-            nearest = skin
-            continue
-
-        nearest = field.math("SMOOTH_MIN", nearest, skin)
-        nearest.node.inputs[2].default_value = 0.2
-    return nearest
-
-
-def swollen(hit):
-    """The radius a fireball has grown to, as a driver writes it."""
-    old = age(hit.frame)
-    grown = f"(4.6 * (1 - exp(-5 * {old})) + 1.1 * ({old})**0.7)"
-    return f"{hit.size * hit.fuel} * {grown}"
-
-
-def fireball(hit):
-    """Burning fuel that swells, climbs, and cools from the outside in to soot.
-
-    Its surface is pushed out in billows. They are laid on the ball's own scale,
-    so they grow with it.
-    """
-    field = Field("Fireball")
-    seed = hit.frame * 2.9
-    old = age(hit.frame)
-    radius = field.clock(swollen(hit))
-    middle = field.clock(
-        f"{hit.size * hit.fuel} * (2.6 * (1 - exp(-5 * {old})) + 3.4 * ({old})**0.8)"
-    )
-    # Packed early on, or the eye looks past the skin and its pattern blurs.
-    thin = field.clock(f"2.8 / (1 + ({old} / 0.5)**2)")
-    frayed = field.clock(f"0.05 + 0.5 * min({old}, 1.2)")
-    cooled = field.clock(f"-0.16 + 0.34 * {old} + 0.2 * ({old})**2")
-    rent = field.clock(f"0.3 + 0.22 * min({old}, 1)")
-
-    off = field.vector("SUBTRACT", field.place, field.lift(middle))
-    ball = field.vector("SCALE", off)
-    field.plug(ball.node.inputs["Scale"], field.math("DIVIDE", 1.0, radius))
-    # The foot is drawn in, as air rushes under a climbing fire.
-    drawn = field.ramp(field.height(ball), 0.2, -1.1, 1, 1.2)
-    skin = masses(field, ball, seed)
-    skin = field.product(skin, drawn)
-
-    bent = field.bend(ball, seed)
-    lumps = field.noise(bent, 0.9, 2, seed)
-    depth = field.math("MULTIPLY", skin, -1)
-    billows = field.billows(bent, 2.1)
-    curls = field.billows(bent, 5.2)
-    beads = field.billows(bent, 12)
-    depth = field.math("ADD", depth, field.product(billows, 0.34))
-    depth = field.math("ADD", depth, field.product(curls, 0.17))
-    depth = field.math("ADD", depth, field.product(beads, 0.07))
-    # Uneven enough that no burst keeps the outline of a ball.
-    depth = field.math("ADD", depth, field.product(lumps, 1.4))
-    depth = field.math("SUBTRACT", depth, 1.02)
-
-    body = field.ramp(depth, 0, frayed)
-    # Holes open in the soot as it ages, and the thrown dirt shows through them.
-    shred = field.math("SUBTRACT", field.noise(bent, 3.4, 5, seed), rent)
-    torn = field.ramp(shred, -0.08, 0.14, 0.06, 1)
-    field.grids["density"] = field.product(body, torn, thin)
-
-    # Smoke this thick shows only its skin, so the skin itself carries the pattern:
-    # hot veins between folds of soot, and dark creases between the billows.
-    # The climb draws the fire out into tongues, which also joins its patches.
-    flow = field.bend(field.vector("MULTIPLY", ball, (1.2, 1.2, 0.5)), seed)
-    veins = field.ramp(field.noise(flow, 2.4, 8, seed + 3), 0.3, 0.66)
-    folds = field.math("ADD", field.product(billows, 0.4), field.product(curls, 0.5))
-    folds = field.math("ADD", folds, field.product(beads, 0.3))
-    creased = field.math("SUBTRACT", folds, 0.05)
-    heat = field.math("ADD", field.product(veins, creased, 0.95), depth)
-    # The crown meets cold air first, and some of the fuel never burns well.
-    crown = field.ramp(field.height(ball), -0.1, 1.2, 0, 0.34)
-    starved = field.ramp(field.noise(flow, 1.3, 2, seed + 7), 0.42, 0.66, 0, 0.4)
-    starved = field.product(starved, field.clock(f"min(1, 0.4 + 2 * {old})"))
-    cooled = field.math("ADD", cooled, field.math("ADD", crown, starved))
-    field.grids["heat"] = field.ramp(field.math("SUBTRACT", heat, cooled), 0.15, 1)
-    half = field.math("MULTIPLY", radius, 1.7)
-    field.sample(half, field.math("ADD", middle, half), (170, 170))
-    return field
-
-
 def fill(scene, hit, field, material, length):
     """Stand a cloud on the crater, and beside it the hidden object that bakes it."""
     # A small picture cannot show the finest voxels, and they take most of its time.
@@ -578,9 +463,7 @@ def bake(scene, frame):
 
 
 def throw(scene, hit, earth, dust):
-    """The fire, the thrown dirt and the dust of one strike."""
-    fire = smoke("Fireball", SOOT, swollen(hit), 7, burns=True)
-    fill(scene, hit, fireball(hit), fire, 96)
+    """The thrown dirt and the dust of one strike."""
     fill(scene, hit, spikes(hit), smoke("Spikes", earth, flown(hit)), 60)
     fill(scene, hit, rolling(hit), smoke("Rolling dust", dust, None), 96)
     fill(scene, hit, kicked(hit), smoke("Kicked dust", dust, None), 72)

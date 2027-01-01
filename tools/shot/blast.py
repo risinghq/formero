@@ -8,7 +8,7 @@ from math import cos, exp, pi, sin
 
 import bpy
 from mathutils import Vector
-from shot import spray
+from shot import burst, grit, spray
 from shot.flight import EYE, FPS
 from shot.passes import use_light
 from shot.world import height
@@ -130,7 +130,12 @@ def fling(random, scene, strike, rocks, count):
 
 def strike(random, scene, hit, rocks):
     """Play one strike: fire, dirt, light and thrown rock."""
+    fire = burst.show(hit.frame)
+    fire.location = hit.place
+    fire.rotation_euler.z = hit.turn
+    fire.scale = [0.8 * hit.size * (0.5 + 0.5 * hit.fuel)] * 3
     spray.throw(scene, hit, WET_EARTH, DUST)
+    grit.throw(scene, hit)
     flash(scene, hit)
     glow(scene, hit)
     fling(random, scene, hit, rocks, 200)

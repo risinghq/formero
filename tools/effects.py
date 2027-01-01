@@ -23,9 +23,9 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from shot import wake, world
+from shot import burst, wake, world
 
-EFFECTS = {"wake": wake}
+EFFECTS = {"burst": burst, "wake": wake}
 
 
 def look(name, frames):
