@@ -12,6 +12,23 @@ def use_light(scene, owner, name):
     owner.lightgroup = name
 
 
+def use_gpu(scene):
+    """Render on the graphics card of a machine that has one Cycles can use."""
+    cycles = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("OPTIX", "CUDA"):
+        cards = [
+            card for card in cycles.get_devices_for_type(kind) if card.type == kind
+        ]
+        if not cards:
+            continue
+        cycles.compute_device_type = kind
+        for card in cards:
+            card.use = True
+        scene.cycles.device = "GPU"
+        print("RENDERING ON", kind, cards[0].name)
+        return
+
+
 def enable_passes(scene, near, far):
     layer = scene.view_layers[0]
     layer.use_pass_combined = True

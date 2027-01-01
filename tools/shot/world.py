@@ -177,7 +177,12 @@ def sand():
     return material
 
 
-def patch(name, material, center, size, step, drop=0.0):
+def patch(name, material, center, size, step, drop=0.0, hole=None):
+    """A square of ground. `hole` is the (center, size) of a finer one inside it.
+
+    The two overlap by a cell or so. Ground laid lower under a finer patch would
+    leave every stone beyond that patch in the air.
+    """
     count = int(size / step)
     vertices = []
     for row in range(count + 1):
@@ -190,6 +195,8 @@ def patch(name, material, center, size, step, drop=0.0):
     for row in range(count):
         for column in range(count):
             corner = row * (count + 1) + column
+            if hole and inside(vertices[corner], hole, 2 * step):
+                continue
             faces.append((corner, corner + 1, corner + count + 2, corner + count + 1))
 
     mesh = bpy.data.meshes.new(name)
@@ -198,6 +205,12 @@ def patch(name, material, center, size, step, drop=0.0):
     mesh.shade_smooth()
     ground = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(ground)
+
+
+def inside(point, square, margin):
+    (x, y), size = square
+    reach = size / 2 - margin
+    return abs(point[0] - x) < reach and abs(point[1] - y) < reach
 
 
 def principled(material):
@@ -719,7 +732,9 @@ def desert(scene, eye, path, flagged):
     """
     random = Random(11)
     material = sand()
-    patch("Near ground", material, (eye[0], eye[1] + 22), 56, 0.14)
+    near_ground = ((eye[0], eye[1] + 22), 56)
+    patch("Near ground", material, *near_ground, 0.14)
+    patch("Middle ground", material, (0, eye[1] + 70), 150, 0.4, hole=near_ground)
     patch("Far ground", material, (0, 260), 900, 3, 0.35)
     walls(Random(2))
 

@@ -32,7 +32,7 @@ LOOK = comp.Look(
     subject="Kestrel",
     fog=0.07,
     printed=-0.6,
-    exposure={"fire": 1, "flash": -3, "burner": -1.5, "sky": 0.6},
+    exposure={"fire": 0.6, "flash": -3, "burner": -1.5, "sky": 0.6},
     tint={"sky": (1, 0.99, 0.95, 1)},
     flame=(
         (-5, (1.6, 0.1, 0.004, 1)),
@@ -89,6 +89,7 @@ def stage():
     scene.render.resolution_x = 1920
     scene.render.resolution_y = 1080
     scene.render.engine = "CYCLES"
+    passes.use_gpu(scene)
     scene.render.use_motion_blur = True
     scene.render.motion_blur_shutter = 0.35
     scene.cycles.max_bounces = 6

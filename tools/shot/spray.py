@@ -479,9 +479,10 @@ def fireball(hit):
     middle = field.clock(
         f"{hit.size * hit.fuel} * (2.6 * (1 - exp(-5 * {old})) + 3.4 * ({old})**0.8)"
     )
-    thin = field.clock(f"1.6 / (1 + ({old} / 0.5)**2)")
+    # Packed early on, or the eye looks past the skin and its pattern blurs.
+    thin = field.clock(f"2.8 / (1 + ({old} / 0.5)**2)")
     frayed = field.clock(f"0.05 + 0.5 * min({old}, 1.2)")
-    cooled = field.clock(f"-0.28 + 0.6 * {old} + 0.3 * ({old})**2")
+    cooled = field.clock(f"-0.16 + 0.34 * {old} + 0.2 * ({old})**2")
     rent = field.clock(f"0.3 + 0.22 * min({old}, 1)")
 
     off = field.vector("SUBTRACT", field.place, field.lift(middle))
@@ -523,7 +524,7 @@ def fireball(hit):
     # The crown meets cold air first, and some of the fuel never burns well.
     crown = field.ramp(field.height(ball), -0.1, 1.2, 0, 0.34)
     starved = field.ramp(field.noise(flow, 1.3, 2, seed + 7), 0.42, 0.66, 0, 0.4)
-    starved = field.product(starved, field.clock(f"min(1, 2 * {old})"))
+    starved = field.product(starved, field.clock(f"min(1, 0.4 + 2 * {old})"))
     cooled = field.math("ADD", cooled, field.math("ADD", crown, starved))
     field.grids["heat"] = field.ramp(field.math("SUBTRACT", heat, cooled), 0.15, 1)
     half = field.math("MULTIPLY", radius, 1.7)

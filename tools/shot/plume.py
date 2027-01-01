@@ -12,11 +12,12 @@ from shot.rig import drive
 SEGMENTS = 48
 
 # Rows of (metres behind the nozzle, radius) at full thrust. The flame starts
-# inside, at the flame holder.
+# inside, at the flame holder. Up to the lip it must stay narrower than the open
+# petals of craft.py, or it shines through them and the metal looks like glass.
 FLAME = [
-    (-0.6, 0.5),
-    (0, 0.47),
-    (0.4, 0.42),
+    (-0.6, 0.34),
+    (0, 0.36),
+    (0.4, 0.39),
     (1.1, 0.35),
     (2.0, 0.26),
     (3.2, 0.14),
