@@ -39,6 +39,9 @@ ROLL_RATE, ROLL_LAG, SERVO, PULL_LAG = 2.6, 0.22, 0.07, 0.12
 # How long before a push the fins and the nose show it, in seconds.
 STICK, NOSE = 0.2, 0.14
 
+# When the pilot starts to climb away, just before the pass.
+CLIMB = 3.1
+
 # The engines hold speed at IDLE. Thrust above it adds BOOST m/s² per unit.
 IDLE, BOOST, SPOOL = 0.42, 17, 0.13
 
@@ -110,7 +113,9 @@ def thrust(second):
 
 def route(second):
     ahead = float(np.interp(second, TIMES, AHEAD))
-    rise = 3.9 + 0.03 * ahead
+    # The pilot climbs out of the turn, before the low wing meets the ground.
+    climb = 4.5 * max(0, second - CLIMB) ** 2
+    rise = 3.9 + 0.03 * ahead + climb
     return Vector((np.interp(second, TIMES, SIDE), EYE.y + ahead, rise))
 
 

@@ -47,7 +47,7 @@ class Look:
     grain: float = 0.035
     vignette: float = 0.3
     printed: float = 0.0
-    shimmer: float = 40
+    shimmer: float = 18
     wrap: float = 0.3
     stack: tuple | None = None
 

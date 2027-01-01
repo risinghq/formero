@@ -17,7 +17,7 @@ from shot.world import height
 LENGTH = 78
 GRAVITY = Vector((0, 0, -9.8))
 DUST = (0.66, 0.56, 0.46, 1)
-WET_EARTH = (0.27, 0.215, 0.165, 1)
+WET_EARTH = (0.33, 0.265, 0.205, 1)
 
 
 @dataclass
@@ -53,6 +53,28 @@ def flash(scene, strike):
             if frame in (-1, 28)
             else 1e5 * strike.size**2 * strike.fuel * exp(-frame / 9)
         )
+        light.keyframe_insert("energy", frame=strike.frame + frame)
+
+
+def glow(scene, strike):
+    """The fire's light on the smoke around it, and on nothing else.
+
+    Cycles finds a burning volume only by chance, so its own light barely shows.
+    """
+    light = bpy.data.lights.new("Glow", "POINT")
+    light.color = (1, 0.45, 0.14)
+    light.shadow_soft_size = 2.5 * strike.size
+    lamp = bpy.data.objects.new("Glow", light)
+    ahead = (Vector(EYE) - strike.place).to_2d().normalized() * 6 * strike.size
+    lamp.location = strike.place + Vector((*ahead, 7 * strike.size))
+    lamp.visible_camera = lamp.visible_diffuse = lamp.visible_glossy = False
+    scene.collection.objects.link(lamp)
+    use_light(scene, lamp, "fire")
+
+    for frame in range(-1, 31):
+        lit = frame not in (-1, 30)
+        power = 4e3 * strike.size**2 * strike.fuel * exp(-frame / 11)
+        light.energy = power if lit else 0
         light.keyframe_insert("energy", frame=strike.frame + frame)
 
 
@@ -110,4 +132,5 @@ def strike(random, scene, hit, rocks):
     """Play one strike: fire, dirt, light and thrown rock."""
     spray.throw(scene, hit, WET_EARTH, DUST)
     flash(scene, hit)
+    glow(scene, hit)
     fling(random, scene, hit, rocks, 200)

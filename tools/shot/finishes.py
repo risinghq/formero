@@ -302,6 +302,7 @@ def aircraft():
         "structure": metal("Structure", (0.07, 0.07, 0.075, 1), 0.42),
         "steel": metal("Steel", (0.4, 0.38, 0.35, 1), 0.26),
         "heated": metal("Heated steel", (0.3, 0.2, 0.14, 1), 0.3),
+        "charred": metal("Charred lining", (0.05, 0.042, 0.037, 1), 0.6),
         "chrome": metal("Chrome", (0.75, 0.75, 0.77, 1), 0.07),
         "rubber": cloth("Rubber", (0.022, 0.021, 0.02, 1)),
         "glass": glass(),

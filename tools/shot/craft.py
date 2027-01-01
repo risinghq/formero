@@ -459,7 +459,7 @@ def nozzle(random, pod, finishes, side):
     ring = joint(f"Nozzle{side}", middle, tip, (0, 0, HINGE), "-13 * yaw")
 
     throat = Shell(random)
-    throat.cap(NOZZLE, 0.3, -0.05, f"burn{side}", 1, mirror)
+    throat.cap(NOZZLE, 0.08, -0.05, f"burn{side}", 1, mirror)
     throat.build(f"Throat{side}", ring, finishes)
 
     def lining(u, v):
@@ -477,7 +477,7 @@ def nozzle(random, pod, finishes, side):
         petal.plate(NOZZLE, (0, 1, start, end), "heated", 0.022, 0, 0.03, mirror)
         # Each lining runs under its neighbours, so an open nozzle has no gaps.
         under = (0, 1, 1 - end - 0.02, 1 - start + 0.02)
-        petal.plate(lining, under, "heated", 0, 0.012 + 0.003 * (index % 2), 0, mirror)
+        petal.plate(lining, under, "charred", 0, 0.012 + 0.003 * (index % 2), 0, mirror)
         petal.build(f"Petal plate{side}.{index}", pivot, finishes)
     return joint(f"Outlet{side}", (side * 1.47, 4.4, 0), ring)
 

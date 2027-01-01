@@ -11,9 +11,18 @@ from shot.rig import drive
 
 SEGMENTS = 48
 
-# Rows of (metres behind the nozzle, radius) at full thrust.
-FLAME = [(0, 0.44), (0.4, 0.42), (1.1, 0.35), (2.0, 0.26), (3.2, 0.14), (4.4, 0.02)]
-CORE = [(0, 0.32), (0.5, 0.28), (1.2, 0.19), (2.1, 0.09), (2.9, 0.01)]
+# Rows of (metres behind the nozzle, radius) at full thrust. The flame starts
+# inside, at the flame holder.
+FLAME = [
+    (-0.6, 0.5),
+    (0, 0.47),
+    (0.4, 0.42),
+    (1.1, 0.35),
+    (2.0, 0.26),
+    (3.2, 0.14),
+    (4.4, 0.02),
+]
+CORE = [(-0.6, 0.3), (0, 0.32), (0.5, 0.28), (1.2, 0.19), (2.1, 0.09), (2.9, 0.01)]
 HAZE = [(0, 0.45), (1.5, 0.6), (4, 0.95), (7, 1.3), (10, 1.6)]
 KNOTS = 5
 
@@ -84,15 +93,12 @@ class Gas:
         )
 
     def along(self, length, power):
-        """Rising just behind the nozzle, then falling to zero at the tail.
-
-        The gas is thin where it leaves, so the nozzle's own fire shows through.
-        """
+        """Bright from the nozzle on, then falling to zero at the tail."""
         split = self.tree.nodes.new("ShaderNodeSeparateXYZ")
         self.tree.links.new(self.place, split.inputs[0])
         gone = self.math("DIVIDE", split.outputs["Y"], length)
         left = self.math("MAXIMUM", self.math("SUBTRACT", 1.0, gone), 0.0)
-        lit = self.math("ADD", self.math("MULTIPLY", split.outputs["Y"], 1.1), 0.2)
+        lit = self.math("ADD", self.math("MULTIPLY", split.outputs["Y"], 0.7), 0.65)
         lit = self.math("MINIMUM", lit, 1.0)
         return self.math("MULTIPLY", self.math("POWER", left, power), lit)
 
@@ -169,7 +175,8 @@ def lamp(side):
     light.color = (1, 0.42, 0.14)
     light.shadow_soft_size = 0.4
     item = bpy.data.objects.new(f"Jet light{side}", light)
-    item.location = (0, 0.9, 0)
+    # Closer in, it would light the petals evenly from outside.
+    item.location = (0, 2, 0)
     item.visible_camera = False
     bpy.context.scene.collection.objects.link(item)
     return item
