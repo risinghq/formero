@@ -249,24 +249,6 @@ def sun_flare(look, scale):
     )
 
 
-def lens_flare(look, scale):
-    """Reflect the brightest points between the lens elements."""
-    layer = Layer("Lens flare")
-    ghosts = layer.node(
-        "CompositorNodeGlare",
-        {
-            "Image": layer.image,
-            "Type": "Ghosts",
-            "Threshold": 4.0,
-            "Iterations": 3,
-            "Color Modulation": 0.3,
-        },
-    )
-    return layer.finish(
-        layer.mix("ADD", layer.image, ghosts.outputs["Glare"], look.flare * 0.3)
-    )
-
-
 def highlights(look, scale):
     """Bloom the highlights the way a coated lens does."""
     layer = Layer("Highlights")
@@ -460,7 +442,6 @@ STACK = (
     heat_haze,
     light_wrap,
     sun_flare,
-    lens_flare,
     highlights,
     halation,
     lens,

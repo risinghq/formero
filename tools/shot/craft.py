@@ -560,7 +560,10 @@ def wing(random, airframe, finishes, side):
         thin=True,
     )
     shell.cap(WING, 1, 0.0, "slate", 1, mirror)
-    shell.block(WING, 0.985, 0.5, (0.05, 0.07, 0.03), "lamp", 0.0, mirror)
+    # The nose points down the Y axis, so the pilot's right is the side below zero.
+    lens = "starboard" if mirror else "port"
+    shell.block(WING, 0.985, 0.5, (0.09, 0.11, 0.02), "structure", 0.0, mirror)
+    shell.block(WING, 0.985, 0.5, (0.045, 0.055, 0.035), lens, 0.0, mirror)
     for u in (0.16, 0.42, 0.68):
         shell.block(WING, u, 0.1, (0.09, 0.42, 0.09), "slate", 0.0, mirror)
     shell.build(f"Wing{side}", pivot, finishes)

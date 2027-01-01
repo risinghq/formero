@@ -308,6 +308,8 @@ def aircraft():
         "visor": metal("Visor", (0.06, 0.035, 0.015, 1), 0.06),
         "burn": furnace("Engine burn", (1, 0.36, 0.1, 1), 12),
         "lamp": glow("Lamp", (0.55, 0.9, 1, 1), 1),
+        "port": glow("Port lamp", (1, 0.07, 0.03, 1), 0.7),
+        "starboard": glow("Starboard lamp", (0.05, 0.8, 0.5, 1), 0.45),
         "suit": cloth("Flight suit", (0.12, 0.09, 0.06, 1)),
         "helmet": enamel("Helmet", (0.5, 0.48, 0.44, 1), 0.6),
     }

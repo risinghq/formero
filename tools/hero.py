@@ -23,7 +23,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from shot import blast, camerawork, comp, craft, flight, passes, wake, world
+from shot import blast, camerawork, comp, craft, flight, passes, spray, wake, world
 from shot.flight import EYE, FPS, FRAMES
 
 OUT = Path("dist/hero").resolve()
@@ -33,7 +33,7 @@ LOOK = comp.Look(
     fog=0.07,
     printed=-0.6,
     exposure={"fire": 1, "flash": -3, "burner": -1.5, "sky": 0.6},
-    tint={"sky": (0.97, 1, 0.94, 1)},
+    tint={"sky": (1, 0.99, 0.95, 1)},
     flame=(
         (-5, (1.6, 0.1, 0.004, 1)),
         (-2, (2.6, 0.62, 0.03, 1)),
@@ -194,6 +194,7 @@ def main():
     for frame in options.frames:
         if not options.finish:
             layers = folder / f"{frame:03}.exr"
+            spray.bake(scene, frame)
             passes.write_passes(scene, frame, layers, options.samples)
         finish(scene, folder, frame, options.steps)
 

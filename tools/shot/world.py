@@ -320,6 +320,51 @@ def bank_sand(material, low, high):
     tree.links.new(blend(tree, cover.outputs[0], rock, DUST), socket)
 
 
+def wear(material, radius):
+    """Round the edges of a boulder and chip them pale, as sand and falls do.
+
+    The mesh stays as it is. `radius` is how far from an edge the wear reaches.
+    """
+    tree, shader = principled(material)
+    color, normal = shader.inputs["Base Color"], shader.inputs["Normal"]
+    if not color.is_linked:
+        return
+
+    place = tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    chips = tree.nodes.new("ShaderNodeTexNoise")
+    chips.inputs["Scale"].default_value = 0.5 / radius
+    chips.inputs["Detail"].default_value = 5
+    tree.links.new(place, chips.inputs["Vector"])
+
+    rounded = tree.nodes.new("ShaderNodeBevel")
+    rounded.samples = 4
+    tree.links.new(
+        reckon(tree, "MULTIPLY", chips.outputs[0], 2 * radius), rounded.inputs["Radius"]
+    )
+    if normal.is_linked:
+        tree.links.new(normal.links[0].from_socket, rounded.inputs["Normal"])
+
+    flat = tree.nodes.new("ShaderNodeBevel")
+    flat.samples = 4
+    flat.inputs["Radius"].default_value = radius
+    turned = tree.nodes.new("ShaderNodeVectorMath")
+    turned.operation = "DOT_PRODUCT"
+    tree.links.new(flat.outputs[0], turned.inputs[0])
+    face = tree.nodes.new("ShaderNodeNewGeometry").outputs["Normal"]
+    tree.links.new(face, turned.inputs[1])
+    bare = smooth_range(tree, turned.outputs["Value"], 0.99, 0.9, 0, 0.45)
+    bare = reckon(tree, "MULTIPLY", bare, chips.outputs[0])
+    rock = color.links[0].from_socket
+    tree.links.new(blend(tree, bare, rock, DUST), color)
+
+    pits = tree.nodes.new("ShaderNodeBump")
+    pits.inputs["Distance"].default_value = radius
+    pits.inputs["Strength"].default_value = 0.35
+    tree.links.new(chips.outputs[0], pits.inputs["Height"])
+    tree.links.new(rounded.outputs[0], pits.inputs["Normal"])
+    tree.links.new(pits.outputs[0], normal)
+
+
 def settle_dust(material, amount):
     """Lay the wash's own dust on faces that look up, thinly on the rest."""
     tree, shader = principled(material)
@@ -514,12 +559,17 @@ def heap(center, reach, rings, spokes):
 
 
 def drifts(rocks, material, eye):
-    """Pile sand against the larger rocks near the lens, longer downwind."""
+    """Pile sand against the rocks, longer downwind.
+
+    Close to the lens every stone gets its lip of sand. Farther off only the
+    larger ones show it.
+    """
     vertices, faces = [], []
     rings, spokes = 7, 24
     for rock in rocks:
         reach = max(rock.dimensions) * 0.5
-        if reach < 0.3 or (rock.location - Vector(eye)).to_2d().length > 70:
+        away = (rock.location - Vector(eye)).to_2d().length
+        if away > 70 or reach < (0.07 if away < 16 else 0.3):
             continue
 
         start = len(vertices)
@@ -562,10 +612,13 @@ def scatter(random, meshes, count, area, sizes, keep_clear=None, sink=0.05):
 def foreground(boulders, shrubs, eye):
     """Crowd one side of the lens, so the shot has a near, a middle and a far."""
     x, y = eye[0], eye[1]
-    place(boulders[0], x + 0.75, y + 2.2, 0.34, 0.7, 0.1)
-    place(boulders[-1], x + 0.1, y + 4.2, 0.4, 2.1, 0.1)
+    near = [
+        place(boulders[0], x + 0.75, y + 2.2, 0.34, 0.7, 0.24),
+        place(boulders[-1], x + 0.1, y + 4.2, 0.4, 2.1, 0.17),
+    ]
     place(shrubs[0], x + 0.35, y + 1.7, 0.9, 0.4, 0.02)
     place(shrubs[-1], x - 1.6, y + 2.4, 0.9, 2.2, 0.02)
+    return near
 
 
 def lights(scene):
@@ -676,21 +729,25 @@ def desert(scene, eye, path, flagged):
         for mesh in load(f"namaqualand_boulder_{name}", 0.5)
     ]
     for boulder in {slot for mesh in boulders for slot in mesh.materials}:
+        wear(boulder, 0.07)
         bank_sand(boulder, 0.15, 0.5)
     fallen = talus(Random(5), boulders, eye[1] + 5, eye[1] + 150)
     shrubs = load("shrub_04", 0.3)
-    foreground(boulders, shrubs, eye)
+    close = foreground(boulders, shrubs, eye)
 
     clear = (eye[0], eye[1], 2.4)
     wash = ((-20, 20), (eye[1] - 2, eye[1] + 130))
     near = ((eye[0] - 9, eye[0] + 9), (eye[1] + 0.8, eye[1] + 26))
     middle = (0, eye[1] + 14, 9)
     fallen += scatter(random, boulders, 90, wash, (0.3, 1.5), middle, 0.35)
-    drifts(clear_path(fallen, path), material, eye)
     scatter(random, load("namaqualand_boulders_01", 0.5), 60, wash, (0.6, 1.8), clear)
     rocks = load("namaqualand_rocks_01", 0.75)
     stones = load("namaqualand_stones_01", 0.75)
-    scatter(random, rocks, 420, near, (0.3, 2.2), None, 0.1)
+    for scans, low, high in ((rocks, 0.06, 0.12), (stones, 0.02, 0.05)):
+        for scan in {slot for mesh in scans for slot in mesh.materials}:
+            bank_sand(scan, low, high)
+    close += scatter(random, rocks, 420, near, (0.3, 2.2), None, 0.07)
+    drifts(clear_path(fallen, path) + close, material, eye)
     scatter(random, stones, 1300, near, (0.4, 1.6), None, 0.03)
     scatter(random, stones, 5000, near, (0.1, 0.4), None, 0.02)
     scatter(random, shrubs, 320, wash, (0.4, 1.7), clear, 0.02)

@@ -56,8 +56,11 @@ alone, and `--keep` does so without baking. The dust follows the flight path:
 bake `wake` again after you change it.
 
 The shell strikes need no simulation. [spray.py](../tools/shot/spray.py) computes
-the fire, the thrown dirt and the rolling dust of a strike from its age, so you
-can move, resize or retime one freely.
+the fire, the thrown dirt and the dust of a strike from its age, so you can move,
+resize or retime one freely. `hero.py` calls `bake` before each frame, which
+stores the smoke as voxels. A shader that computed the same noise at every step
+of every ray took most of the render time. The voxels are coarser in small
+renders, so judge the edges of smoke and small fireballs at full size.
 
 [flight.py](../tools/shot/flight.py) simulates the flight from what the pilot
 does. The ailerons start a roll and an opposite input stops it, the bank pulls

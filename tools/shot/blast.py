@@ -17,7 +17,7 @@ from shot.world import height
 LENGTH = 78
 GRAVITY = Vector((0, 0, -9.8))
 DUST = (0.66, 0.56, 0.46, 1)
-WET_EARTH = (0.2, 0.155, 0.12, 1)
+WET_EARTH = (0.27, 0.215, 0.165, 1)
 
 
 @dataclass
