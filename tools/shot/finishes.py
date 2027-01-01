@@ -141,7 +141,7 @@ def enamel(name, color, wear=1.0):
     touched = paint.math("MULTIPLY", paint.squares(2.3), 0.4)
     base = blend(paint.tree, touched, base, fresh)
 
-    grimy = paint.ramp(paint.noise(3.5, 6), 0.3, 0.6, 0.35, 1.0)
+    grimy = paint.ramp(paint.noise(3.5, 6), 0.35, 0.65, 0.1, 1.0)
     seams = paint.math("MULTIPLY", paint.recesses(0.045), grimy)
     streaks = paint.ramp(paint.noise(9, 4, (1, 0.07, 1)), 0.5, 0.7)
     leaks = paint.ramp(paint.noise(22, 2, (1, 0.03, 1)), 0.62, 0.7)

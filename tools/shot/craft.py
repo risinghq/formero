@@ -138,9 +138,12 @@ def armour(shell, surface, areas, sizes, finish, sides=(False,), thin=False):
     """
     fold = 0.004 if thin else 0.03
     random = shell.random
+    # Hand-fitted panels never leave the same gap twice.
+    fit = Random(len(areas))
     for area in areas:
         for plate in divide(random, surface, area, *sizes):
             kind = random.uniform(0.13, 1) if thin else random.random()
+            gap = fit.uniform(0.0015, 0.0065)
             for mirror in sides:
                 if kind < 0.03:
                     hatch(shell, surface, plate, finish(plate), mirror)
@@ -149,23 +152,25 @@ def armour(shell, surface, areas, sizes, finish, sides=(False,), thin=False):
                     louvers(shell, surface, plate, mirror)
                     continue
                 lift = 0.022 if kind > 0.82 else 0.004 * random.random()
+                coat = finish(plate)
                 shell.plate(
                     surface,
                     plate,
-                    finish(plate),
-                    lift=lift,
+                    coat,
+                    gap,
+                    lift,
                     depth=lift + fold,
                     mirror=mirror,
                 )
-                shell.rivets(surface, plate, lift, mirror)
+                shell.rivets(surface, plate, coat, lift, mirror)
 
 
 def hatch(shell, surface, area, finish, mirror):
-    """A small opening onto machinery. A bare one reads as a lost panel."""
+    """A panel with a small access door. An open bay reads as a lost panel."""
     u0, u1, v0, v1 = area
     left, right = u0 + 0.3 * (u1 - u0), u1 - 0.3 * (u1 - u0)
     low, high = v0 + 0.25 * (v1 - v0), v1 - 0.25 * (v1 - v0)
-    shell.clutter(surface, (left, right, low, high), 9, 0.04, mirror)
+    shell.plate(surface, (left, right, low, high), "slate", 0.008, mirror=mirror)
 
     rim = (
         (u0, left, v0, v1),
@@ -579,7 +584,7 @@ def wing(random, airframe, finishes, side):
     # Motion blur spreads the sky in a wider seam into a pale square.
     for half in ((0, 0.499), (0.501, 1)):
         flap.plate(FLAP, (*half, 0, 1), "armour", 0, 0, 0, mirror)
-        flap.rivets(FLAP, (*half, 0.55, 0.95), 0, mirror)
+        flap.rivets(FLAP, (*half, 0.55, 0.95), "armour", 0, mirror)
     flap.build(f"Flap plate{side}", hinge, finishes)
 
 

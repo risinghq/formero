@@ -46,9 +46,12 @@ part can be judged alone.
    materials, then wear and dirt.
 6. **Effects.** Split each effect into layers, such as fire, soot, clods, sand and
    dust. Get the source right first, since it sets the shape. Then bake or render
-   each layer alone, and add them one at a time.
+   each layer alone, and add them one at a time. Give a blast some fuel that skims
+   the ground, or it opens as a ball. Shape dust with noise that changes with
+   height, or its edge hangs like a curtain.
 7. **Finish.** Set the compositor layers with `--finish`. Mute each layer once,
-   and drop it if you cannot see the difference.
+   and drop it if you cannot see the difference. Grade fire for contrast: dark
+   folds, orange flame and a small bright core.
 8. **Review.** Show the frames beside the photographs to someone who has not seen
    them. Then render at full size.
 

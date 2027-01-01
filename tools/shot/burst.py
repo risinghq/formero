@@ -7,6 +7,7 @@ different lengths. One round source would stay a ball for its whole life.
 
 from math import cos, exp, pi, sin
 from pathlib import Path
+from random import Random
 
 import bpy
 from mathutils import Vector
@@ -25,6 +26,7 @@ SKIP = 3
 DRAG = 5.0
 POUR = 7
 JETS = 10
+SKIMMING = 6
 
 THICKNESS = 2.5
 BRIGHTNESS = 4
@@ -38,17 +40,13 @@ FLAME = (1, 0.36, 0.05, 1)
 HOT = (1, 0.5, 0.13, 1)
 
 
-def jet(random, index):
+def jet(random, turn, lean, fastest):
     """The speed and radius of each lump in one jet of fuel, slowest first.
 
     The lumps shrink toward the tip and string out into a tongue. A lone lump
     that outran the rest would burn as a ball.
     """
-    # Most fuel leaves on one side.
-    turn = random.gauss(0.8, 1.5) if index % 3 else random.uniform(0, 2 * pi)
-    lean = random.uniform(0.05, 1.2)
     way = Vector((sin(lean) * cos(turn), sin(lean) * sin(turn), cos(lean)))
-    fastest = 12 + 44 * random.random() ** 1.4
 
     lumps = []
     count = random.randint(4, 7)
@@ -57,6 +55,26 @@ def jet(random, index):
         stray = Vector([random.gauss(0, 0.13) for _ in range(3)])
         radius = (1.05 - 0.7 * share) * random.uniform(0.7, 1.15)
         lumps.append(((way + stray) * fastest * share, radius))
+    return lumps
+
+
+def fuel_jets(random):
+    """The lumps of every jet: a lopsided crown, and a low skirt round its foot.
+
+    The skirt opens the fire wide and flat on the ground. It has its own random
+    numbers, so changing it leaves the crown as it was.
+    """
+    lumps = []
+    for index in range(JETS):
+        # Most fuel leaves on one side.
+        turn = random.gauss(0.8, 1.5) if index % 3 else random.uniform(0, 2 * pi)
+        lean = random.uniform(0.05, 1.2)
+        lumps += jet(random, turn, lean, 12 + 44 * random.random() ** 1.4)
+
+    skirt = Random(11)
+    for index in range(SKIMMING):
+        turn = (index + skirt.uniform(-0.4, 0.4)) * 2 * pi / SKIMMING
+        lumps += jet(skirt, turn, skirt.uniform(1.3, 1.5), skirt.uniform(22, 60))
     return lumps
 
 
@@ -77,7 +95,7 @@ def pour(lump, speed, fuel, last):
 
 def simulate(random, voxel):
     """Throw the fuel in the first frames, then let the air do the rest."""
-    lumps = [lump for index in range(JETS) for lump in jet(random, index)]
+    lumps = fuel_jets(random)
     for index, (speed, radius) in enumerate(lumps):
         lump = smoke.emitter(
             f"Fuel {index}",

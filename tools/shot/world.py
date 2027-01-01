@@ -808,12 +808,14 @@ def desert(scene, eye, path, flagged):
     patch("Far ground", material, (0, 260), 900, 3, 0.35)
     walls(Random(2))
 
+    # Boulder 03 stays out: it was scanned from one side, and its open back shows
+    # as a black cap or a curled shell.
     boulders = [
         whole(mesh)
-        for name in ("02", "03", "05")
+        for name in ("02", "05")
         for mesh in load(f"namaqualand_boulder_{name}", 0.5)
     ]
-    boulders = [broken(mesh, seed) for seed in range(4) for mesh in boulders]
+    boulders = [broken(mesh, seed) for seed in range(6) for mesh in boulders]
     for boulder in {slot for mesh in boulders for slot in mesh.materials}:
         wear(boulder, 0.07)
         bank_sand(boulder, 0.15, 0.5)
@@ -852,6 +854,8 @@ def desert(scene, eye, path, flagged):
     litter = Random(17)
     scatter(litter, rocks, 700, beyond, (0.4, 2.4), None, 0.1)
     scatter(litter, stones, 3000, beyond, (0.4, 1.8), None, 0.03)
+    # Without grit between the stones, a long lens sees bare, soft sand.
+    scatter(Random(23), stones, 12000, beyond, (0.15, 0.9), None, 0.02)
     # Gravel thickens up the slopes, toward the walls it fell from.
     for slope in ((-30, -8), (8, 30)):
         scatter(litter, stones, 6000, (slope, beyond[1]), (0.3, 2), None, 0.03)

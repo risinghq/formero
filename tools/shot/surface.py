@@ -184,8 +184,11 @@ class Shell:
             faces.append((corner, rim[after], start + after, start + index))
         self.add(np.concatenate([top, fold]), faces, finish, mirror=mirror)
 
-    def rivets(self, surface, area, lift, mirror=False, pitch=0.11, inset=0.03):
-        """Set a row of flush heads just inside the edge of a plate."""
+    def rivets(self, surface, area, finish, lift, mirror=False, pitch=0.11, inset=0.03):
+        """Set a row of flush heads just inside the edge of the last plate.
+
+        They share its coat of paint. Bare heads glint like beads in the sun.
+        """
         u0, u1, v0, v1 = area
         long, wide = measure(surface, area)
         if min(long, wide) < inset * 5:
@@ -206,14 +209,15 @@ class Shell:
         side /= np.linalg.norm(side, axis=1, keepdims=True)
         other = np.cross(up, side)
 
+        tone = self.tones[-1]
         for center, normal, x, y in zip(centers, up, side, other, strict=True):
             ring = [
                 center
-                + normal * (lift + 0.002)
+                + normal * (lift + 0.001)
                 + 0.0075 * (math.cos(angle) * x + math.sin(angle) * y)
                 for angle in np.arange(6) * math.pi / 3
             ]
-            self.add(ring, [(0, 1, 2, 3, 4, 5)], "steel", 0.4, mirror)
+            self.add(ring, [(0, 1, 2, 3, 4, 5)], finish, tone, mirror)
 
     def block(self, surface, u, v, size, finish, lift=0.0, mirror=False):
         """Bolt a tapered box on the surface: length, width and height."""

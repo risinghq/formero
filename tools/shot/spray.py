@@ -330,28 +330,38 @@ def spikes(hit):
     return field
 
 
+def rolled(hit):
+    """How far the rolling dust has spread, in metres."""
+    old = age(hit.frame)
+    return f"({8.5 * hit.size} * (1 - exp(-8 * {old})) + 1.2 * {old})"
+
+
 def rolling(hit):
     """Pale dust that the shock lifts off the ground and pushes outward."""
     field = Field("Rolling dust")
     seed = hit.frame * 1.3
     old = age(hit.frame)
     # It outruns the fire, so it hides the foot of the ball from the first frames.
-    front = field.clock(f"{8.5 * hit.size} * (1 - exp(-8 * {old})) + 1.2 * {old}")
+    front = field.clock(rolled(hit))
     top = field.clock(f"{1.7 * hit.size} * (1 - exp(-6 * {old})) + 0.9 * {old}")
     thin = field.clock(f"2.6 / (1 + 2.2 * {old})")
 
     flat = field.vector("MULTIPLY", field.place, (1, 1, 0))
     out = field.vector("LENGTH", flat)
-    ragged = field.ramp(field.noise(flat, 0.16, 4, seed), 0.3, 0.7, 0.45, 1.15)
+    # Read on the flat ground, these patterns would hang the edge like a curtain.
+    bent = field.bend(field.place, seed)
+    ragged = field.ramp(field.noise(bent, 0.3, 6, seed), 0.3, 0.7, 0.45, 1.15)
     edge = field.math("DIVIDE", out, field.math("MULTIPLY", front, ragged))
     ring = field.ramp(edge, 1.0, 0.55)
 
     # Round heads stand over dark creases, so the sun can model the dust.
-    heads = field.billows(field.bend(field.place, seed), 0.42)
+    heads = field.billows(bent, 0.42)
     puffs = field.ramp(field.noise(field.place, 0.28, 6, seed), 0.3, 0.7, 0.1, 1)
     puffs = field.math("ADD", puffs, field.product(heads, 0.7))
-    level = field.math("DIVIDE", field.height(field.place), top)
-    under = field.ramp(field.math("DIVIDE", level, puffs), 1.0, 0.1)
+    # Here it piles up and there it hugs the sand. An even top reads as a wall of fog.
+    piled = field.ramp(field.noise(bent, 0.26, 6, seed + 6), 0.32, 0.68, 0.2, 1.5)
+    level = field.math("DIVIDE", field.height(field.place), field.product(top, piled))
+    under = field.ramp(field.math("DIVIDE", level, puffs), 1.1, 0.0)
     torn = field.ramp(field.noise(field.place, 0.7, 5, seed + 2), 0.36, 0.6)
     field.grids["density"] = field.product(ring, under, torn, thin, 1.6)
     half = field.math("MULTIPLY", front, 1.15)
@@ -465,5 +475,5 @@ def bake(scene, frame):
 def throw(scene, hit, earth, dust):
     """The thrown dirt and the dust of one strike."""
     fill(scene, hit, spikes(hit), smoke("Spikes", earth, flown(hit)), 60)
-    fill(scene, hit, rolling(hit), smoke("Rolling dust", dust, None), 96)
+    fill(scene, hit, rolling(hit), smoke("Rolling dust", dust, rolled(hit), 11), 96)
     fill(scene, hit, kicked(hit), smoke("Kicked dust", dust, None), 72)

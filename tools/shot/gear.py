@@ -42,7 +42,7 @@ def doors(random, parent, finishes, surface, bay, name, mirror=False):
         shell = Shell(random)
         area = (start, end, *sorted((0.0, side * width)))
         shell.plate(surface, area, "slate", depth=0.035, mirror=mirror)
-        shell.rivets(surface, area, 0, mirror)
+        shell.rivets(surface, area, "slate", 0, mirror)
         shell.build(f"Door plate {name}{side}", hinge, finishes)
 
 
