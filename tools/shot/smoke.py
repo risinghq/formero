@@ -169,13 +169,17 @@ def dust(name, color, thickness, box, torn):
     return material
 
 
-def cloud(name, folder, material, size, first, length):
-    """Play a baked simulation from frame `first`, standing on its origin."""
+def cloud(name, folder, material, size, first, length, skip=0):
+    """Play a baked simulation from frame `first`, standing on its origin.
+
+    The first `skip` frames of the bake are left out.
+    """
     volume = bpy.data.volumes.new(name)
     volume.filepath = str((folder / "noise" / "fluid_noise_0001.vdb").resolve())
     volume.is_sequence = True
     volume.sequence_mode = "CLIP"
-    volume.frame_start, volume.frame_duration = first, length
+    volume.frame_start, volume.frame_duration = first, length - skip
+    volume.frame_offset = skip
     volume.materials.append(material)
 
     holder = bpy.data.objects.new(name, None)

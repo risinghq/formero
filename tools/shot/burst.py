@@ -17,6 +17,9 @@ CACHE = Path("dist/effects/burst")
 SIZE = Vector((30, 30, 34))
 VOXEL = 0.3
 LENGTH = 90
+# A shell bursts far faster than a frame. The bake's first frames, with all the
+# fuel still in one round lump, would show as a dome.
+SKIP = 3
 
 # The thrown fuel slows at this rate each second, and pours for this many frames.
 DRAG = 5.0
@@ -117,7 +120,7 @@ def fire_and_soot():
     hot = smoke.ramp(tree, flame, 0.05, 0.6)
 
     # Smoke hides the fire it surrounds, so the hottest air holds little of it.
-    open_air = smoke.scale(tree, 1, smoke.scale(tree, hot, 0.85), "SUBTRACT")
+    open_air = smoke.scale(tree, 1, smoke.scale(tree, hot, 0.65), "SUBTRACT")
     solid = smoke.scale(tree, density, smoke.ramp(tree, density, 0.01, 0.12))
     solid = smoke.scale(tree, smoke.scale(tree, solid, open_air), THICKNESS)
 
@@ -138,7 +141,9 @@ def fire_and_soot():
     # Starved pockets between the flames stay dark, or the fire is one even glow.
     fed = smoke.scale(tree, smoke.clumps(tree, 1.6, 0.36, 0.6), 0.85)
     fed = smoke.scale(tree, fed, 0.15, "ADD")
-    glow = smoke.scale(tree, smoke.scale(tree, hot, flame), fed)
+    # Young fire is hottest. Uncapped, it burns out to one pale shape.
+    steady = smoke.scale(tree, flame, 0.5, "MINIMUM")
+    glow = smoke.scale(tree, smoke.scale(tree, hot, steady), fed)
     glow = smoke.scale(tree, glow, BRIGHTNESS)
     tree.links.new(glow, volume.inputs["Emission Strength"])
 
@@ -148,4 +153,4 @@ def fire_and_soot():
 
 
 def show(first):
-    return smoke.cloud("Burst", CACHE, fire_and_soot(), SIZE, first, LENGTH)
+    return smoke.cloud("Burst", CACHE, fire_and_soot(), SIZE, first, LENGTH, SKIP)
