@@ -1,11 +1,10 @@
-"""Render frames of a shot inside Blender and write down how each one came out.
+"""Render the light layers of a shot's frames inside Blender.
 
-`round.py` runs it. The record is written last, so a frame with a record is
-finished.
+`round.py` runs it, and `finish.py` turns the layers into pictures. The record
+is written last, so layers with a record are finished.
 """
 
 import argparse
-import hashlib
 import json
 import platform
 import sys
@@ -13,34 +12,11 @@ import time
 from pathlib import Path
 
 import bpy
-import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import hero
-from shot import camerawork, comp, passes, spray
-
-# Blender writes these into each file, and they differ on every run.
-STAMPS = ("date", "time", "render_time", "memory", "hostname", "filename")
-
-
-def measure(path):
-    """Read a finished frame back: its pixels' digest and how bright it is."""
-    image = bpy.data.images.load(str(path), check_existing=False)
-    image.colorspace_settings.name = "Non-Color"
-    pixels = np.empty(len(image.pixels), dtype=np.float32)
-    image.pixels.foreach_get(pixels)
-    size = list(image.size)
-    bpy.data.images.remove(image)
-
-    levels = np.round(pixels * 65535).astype(np.uint16)
-    color = pixels.reshape(-1, 4)[:, :3]
-    return {
-        "size": size,
-        "pixels": hashlib.sha256(levels.tobytes()).hexdigest(),
-        "mean": round(float(color.mean()), 4),
-        "spread": round(float(color.std()), 4),
-    }
+from shot import camerawork, crosswind, passes, spray
+from shot.stage import stage
 
 
 def device(scene):
@@ -60,26 +36,20 @@ def main():
 
     out = options.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    scene = hero.stage()
+    scene = stage()
     scene.render.resolution_percentage = options.percent
-    for stamp in STAMPS:
-        setattr(scene.render, f"use_stamp_{stamp}", False)
-    hero.build(scene, camerawork.SHOTS[options.shot])
+    crosswind.build(scene, camerawork.SHOTS[options.shot])
 
     for frame in options.frames:
         began = time.time()
-        layers, picture = out / f"{frame:03}.exr", out / f"{frame:03}.png"
         spray.bake(scene, frame)
-        passes.write_passes(scene, frame, layers, options.samples)
-        comp.build(scene, layers, hero.LOOK)
-        comp.write_frame(scene, picture)
+        passes.write_passes(scene, frame, out / f"{frame:03}.exr", options.samples)
 
         record = {
             "frame": frame,
             "device": device(scene),
             "machine": platform.node(),
             "seconds": round(time.time() - began),
-            **measure(picture),
         }
         (out / f"{frame:03}.json").write_text(json.dumps(record, indent=1))
         print("TOOK", json.dumps(record), flush=True)

@@ -1,5 +1,4 @@
 # Two lenses on the same pass of the Kestrel: small videos first, then full HD stills.
-entry = "tools/hero.py"
 blender = "5.3.0 02f0899d78e3"
 bakes = ["wake", "burst"]
 

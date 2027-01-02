@@ -6,7 +6,8 @@
     python tools/round.py check rounds/crosswind.toml
     python tools/round.py cut rounds/crosswind.toml
 
-Frames land in `dist/frames/PART-NAME/`, where NAME comes from `recipe.py`. Set
+Light layers land in `dist/frames/PART-NAME/`, and the pictures graded from them
+in a folder there named after the grade. `recipe.py` makes both names. Set
 BLENDER to the program to use. `render` takes `--frames` and `--expect NAME`, so
 a second machine can share the work and refuses it when its inputs differ.
 `--seats` runs several Blenders at once: most of a small frame is work for one
@@ -33,7 +34,7 @@ KEPT = recipe.ROOT / "dist" / "effects-kept"
 ROUNDS = recipe.ROOT / "dist" / "rounds"
 SIZE = (1920, 1080)
 FPS = 24
-# Blender now and then dies for lack of memory. A short batch loses little.
+# The most frames one Blender makes before the next starts with fresh memory.
 BATCH = 8
 ATTEMPTS = 2
 
@@ -48,8 +49,14 @@ def read(path):
     return plan
 
 
-def folder(plan, part):
+def light(plan, part):
+    """The folder of a part's rendered layers."""
     return FRAMES / f"{part}-{recipe.take(plan, part)}"
+
+
+def pictures(plan, part):
+    """The folder of a part's graded frames, inside that of their layers."""
+    return light(plan, part) / recipe.finish(plan)
 
 
 def record(where, frame):
@@ -57,11 +64,11 @@ def record(where, frame):
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def missing(plan, part, where):
+def missing(where, frames, kind):
     return [
         frame
-        for frame in plan["parts"][part]["frames"]
-        if not (record(where, frame) and (where / f"{frame:03}.png").exists())
+        for frame in frames
+        if not (record(where, frame) and (where / f"{frame:03}.{kind}").exists())
     ]
 
 
@@ -155,6 +162,13 @@ def inputs(plan):
             yield f"simulation {effect}, whose files changed after the bake"
 
 
+def share(seats, frames, work):
+    """Split frames into short batches and run several Blenders at once."""
+    size = min(BATCH, -(-len(frames) // seats) or 1)
+    with ThreadPoolExecutor(seats) as crew:
+        list(crew.map(work, batched(frames, size)))
+
+
 def render(plan, options):
     bad = list(inputs(plan))
     if bad:
@@ -162,48 +176,56 @@ def render(plan, options):
 
     program = blender(plan)
     settings = plan["parts"][options.part]
-    where = folder(plan, options.part)
-    if options.expect and not where.name.endswith(options.expect):
-        sys.exit(f"this machine would make {where.name}, not {options.expect}")
+    asked = options.frames or settings["frames"]
+    layers, graded = light(plan, options.part), pictures(plan, options.part)
+    if options.expect and not layers.name.endswith(options.expect):
+        sys.exit(f"this machine would make {layers.name}, not {options.expect}")
 
-    look = []
-    for key in ("shot", "percent", "samples"):
-        look += [f"--{key}", settings[key]]
+    def unchanged():
+        # Blender loads the code when it starts, so a change would show here.
+        return pictures(plan, options.part) == graded
+
+    def film(batch):
+        if unchanged():
+            look = [
+                f"--{key}={settings[key]}" for key in ("shot", "percent", "samples")
+            ]
+            run(program, "take.py", *batch, *look, "--out", layers)
+
+    def grade(batch):
+        if unchanged():
+            size = f"--percent={settings['percent']}"
+            places = ["--layers", layers, "--out", graded]
+            run(program, "finish.py", *batch, size, *places)
+
     for _ in range(ATTEMPTS):
-        asked = options.frames or settings["frames"]
-        left = [frame for frame in missing(plan, options.part, where) if frame in asked]
-        share = min(BATCH, -(-len(left) // options.seats) or 1)
-
-        def film(batch):
-            # Blender loads the code when it starts, so a change would show here.
-            if folder(plan, options.part) == where:
-                run(program, "take.py", *batch, *look, "--out", where)
-
-        with ThreadPoolExecutor(options.seats) as seats:
-            list(seats.map(film, batched(left, share)))
-        if folder(plan, options.part) != where:
+        share(options.seats, missing(layers, asked, "exr"), film)
+        filmed = set(asked) - set(missing(layers, asked, "exr"))
+        share(options.seats, missing(graded, sorted(filmed), "png"), grade)
+        if not unchanged():
             sys.exit("the code changed during the render: start it again")
 
-    left = [frame for frame in missing(plan, options.part, where) if frame in asked]
+    left = missing(graded, asked, "png")
     if left:
-        sys.exit(f"{where.name} still lacks {left}")
-    print(where.name, "is complete for the frames asked")
+        sys.exit(f"{layers.name} still lacks {left}")
+    print(layers.name, "is complete for the frames asked")
 
 
 def faults(plan, part):
     """What a machine can tell is wrong with a part's frames."""
-    where = folder(plan, part)
     settings = plan["parts"][part]
-    for frame in missing(plan, part, where):
+    layers, graded = light(plan, part), pictures(plan, part)
+    for frame in missing(graded, settings["frames"], "png"):
         yield f"{frame:03} is missing"
 
-    found = [record(where, frame) for frame in settings["frames"]]
-    found = [item for item in found if item]
-    devices = {item["device"] for item in found}
+    takes = [record(layers, frame) for frame in settings["frames"]]
+    devices = {item["device"] for item in takes if item}
     if len(devices) > 1:
         yield f"frames come from different kinds of device: {sorted(devices)}"
 
     size = [side * settings["percent"] // 100 for side in SIZE]
+    found = [record(graded, frame) for frame in settings["frames"]]
+    found = [item for item in found if item]
     for item in found:
         if item["size"] != size:
             yield f"{item['frame']:03} is {item['size']}, not {size}"
@@ -232,8 +254,8 @@ def show(plan, options):
             sys.exit("no part has a name until its simulations exist")
 
     for part, settings in plan["parts"].items():
-        where = folder(plan, part)
-        left = missing(plan, part, where)
+        where = light(plan, part)
+        left = missing(pictures(plan, part), settings["frames"], "png")
         times = [
             item["seconds"] for f in settings["frames"] if (item := record(where, f))
         ]
@@ -270,13 +292,18 @@ def commit(files):
 def cut(plan, options):
     """Collect a finished round in one folder, with a record of its origin."""
     check(plan, options)
-    sources = recipe.code(recipe.ROOT / plan["entry"], recipe.TOOLS / "take.py")
+    sources = recipe.code(recipe.TOOLS / "take.py", recipe.TOOLS / "finish.py")
     origin = commit([*sources, recipe.LOCK, options.plan.resolve()])
 
-    takes = {part: folder(plan, part) for part in plan["parts"]}
-    out = (
-        ROUNDS / f"{plan['name']}-{recipe.name([path.name for path in takes.values()])}"
-    )
+    takes = {part: pictures(plan, part) for part in plan["parts"]}
+    origins = {
+        "commit": origin,
+        "blender": plan["blender"],
+        "takes": {
+            part: where.relative_to(FRAMES).as_posix() for part, where in takes.items()
+        },
+    }
+    out = ROUNDS / f"{plan['name']}-{recipe.name(origins['takes'])}"
     out.mkdir(parents=True, exist_ok=True)
     for part, where in takes.items():
         settings = plan["parts"][part]
@@ -289,12 +316,9 @@ def cut(plan, options):
                 picture.read_bytes()
             )
 
-    origins = {
-        "commit": origin,
-        "blender": plan["blender"],
-        "takes": {part: where.name for part, where in takes.items()},
-        "files": recipe.contents(out),
-    }
+    # A record left by an earlier cut is not part of the round.
+    (out / "origin.json").unlink(missing_ok=True)
+    origins["files"] = recipe.contents(out)
     (out / "origin.json").write_text(json.dumps(origins, indent=1) + "\n")
     print(out)
 

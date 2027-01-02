@@ -80,12 +80,17 @@ def contents(folder):
     }
 
 
+def finish(plan):
+    """The name of a grade: what turns light layers into pictures."""
+    return name({"code": code(TOOLS / "finish.py"), "blender": plan["blender"]})
+
+
 def take(plan, part):
-    """The name of a part's frames. The frame number is in the file name instead."""
+    """The name of a part's layers. The frame number is in the file name instead."""
     settings = plan["parts"][part]
     return name(
         {
-            "code": code(ROOT / plan["entry"], TOOLS / "take.py"),
+            "code": code(TOOLS / "take.py"),
             "scans": digest(LOCK),
             # A simulation counts by what it contains: two bakes of the same
             # code are not promised to be equal.

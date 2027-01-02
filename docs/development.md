@@ -112,7 +112,10 @@ for distance, objects and hot air.
 in order. Every layer is one node group: mute it in Blender to see the frame
 without it. `--steps` writes one still per layer. `--finish` applies the layers
 again to frames you already rendered, in about a minute, so set the light and
-the grade in the `LOOK` of `hero.py` this way.
+the grade in [look.py](../tools/shot/look.py) this way.
+
+`hero.py` is for trying things out. [Make a round](rounds.md) renders the whole
+shot for review and keeps a record of what made each frame.
 
 The film Kestrel is a denser aircraft than the web model, with the same outline
 and joint names. [craft.py](../tools/shot/craft.py) describes each part as a

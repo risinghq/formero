@@ -53,7 +53,8 @@ part can be judged alone.
    and drop it if you cannot see the difference. Grade fire for contrast: dark
    folds, orange flame and a small bright core.
 8. **Review.** Show the frames beside the photographs to someone who has not seen
-   them. Then render at full size.
+   them. Then render at full size. [Make a round](rounds.md) describes the
+   commands for a film shot.
 
 ## Add a subject
 

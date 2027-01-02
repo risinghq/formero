@@ -14,7 +14,6 @@ import round as rounds
 
 PLAN = {
     "name": "trial",
-    "entry": "tools/film.py",
     "blender": "5.3.0 abc",
     "bakes": ["fire"],
     "parts": {
@@ -31,8 +30,9 @@ class Repository(unittest.TestCase):
         place = tempfile.TemporaryDirectory()
         self.addCleanup(place.cleanup)
         self.root = Path(place.name).resolve()
-        self.write("tools/film.py", "from shot import fire\n")
-        self.write("tools/take.py", "import film\n")
+        self.write("tools/take.py", "from shot import fire\n")
+        self.write("tools/finish.py", "from shot import look\n")
+        self.write("tools/shot/look.py", "WARMTH = 1\n")
         self.write("tools/effects.py", "from shot import fire\n")
         self.write("tools/shot/fire.py", "from shot.air import WIND\n")
         self.write("tools/shot/air.py", "WIND = 1\n")
@@ -62,18 +62,17 @@ class Repository(unittest.TestCase):
         text = json.dumps({"recipe": name, "files": files})
         self.write("dist/effects/fire.json", text)
 
-    def frame(self, number, **changes):
-        where = rounds.folder(PLAN, "video")
-        where.mkdir(parents=True, exist_ok=True)
-        record = {
-            "frame": number,
-            "device": "OPTIX",
-            "size": [384, 216],
-            "spread": 0.2,
-            "pixels": str(number),
-        }
-        (where / f"{number:03}.png").write_bytes(b"picture")
-        (where / f"{number:03}.json").write_text(json.dumps(record | changes))
+    def frame(self, number, device="OPTIX", **changes):
+        layers, graded = rounds.light(PLAN, "video"), rounds.pictures(PLAN, "video")
+        graded.mkdir(parents=True, exist_ok=True)
+        picture = {"size": [384, 216], "spread": 0.2, "pixels": str(number)}
+        for where, kind, facts in (
+            (layers, "exr", {"device": device}),
+            (graded, "png", picture | changes),
+        ):
+            (where / f"{number:03}.{kind}").write_bytes(b"image")
+            text = json.dumps({"frame": number} | facts)
+            (where / f"{number:03}.json").write_text(text)
 
 
 class Names(Repository):
@@ -86,6 +85,12 @@ class Names(Repository):
         before = recipe.take(PLAN, "video")
         self.write("tools/shot/street.py", "STALLS = 4\n")
         self.assertEqual(recipe.take(PLAN, "video"), before)
+
+    def test_a_new_grade_keeps_the_rendered_light(self):
+        layers, graded = rounds.light(PLAN, "video"), rounds.pictures(PLAN, "video")
+        self.write("tools/shot/look.py", "WARMTH = 2\n")
+        self.assertEqual(rounds.light(PLAN, "video"), layers)
+        self.assertNotEqual(rounds.pictures(PLAN, "video"), graded)
 
     def test_another_simulation_changes_the_name(self):
         before = recipe.take(PLAN, "video")
@@ -115,7 +120,7 @@ class Faults(Repository):
     def test_a_picture_without_its_record_is_missing(self):
         self.frame(0)
         self.frame(2)
-        (rounds.folder(PLAN, "video") / "002.json").unlink()
+        (rounds.pictures(PLAN, "video") / "002.json").unlink()
         self.assertEqual(list(rounds.faults(PLAN, "video")), ["002 is missing"])
 
     def test_mixed_flat_and_repeated_frames_are_caught(self):
