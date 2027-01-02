@@ -513,6 +513,22 @@ def place(mesh, x, y, scale, turn, sink=0.12, tilt=(0, 0)):
     return item
 
 
+def seat(rock):
+    """Lower a rock until the ground covers the raised edge of its base.
+
+    A tilted block, or one on a slope, otherwise shows the lens its underside.
+    """
+    turn = rock.rotation_euler.to_matrix()
+    reach = rock.dimensions * 0.5 * 0.75
+    gap = 0.0
+    for step in range(8):
+        angle = math.tau * step / 8
+        rim = Vector((reach.x * math.cos(angle), reach.y * math.sin(angle), 0))
+        edge = rock.location + turn @ rim
+        gap = max(gap, edge.z - height(edge.x, edge.y))
+    rock.location.z -= gap
+
+
 def talus(random, meshes, near, far):
     """Fallen rock along the foot of both walls, from house-sized to rubble.
 
@@ -524,11 +540,16 @@ def talus(random, meshes, near, far):
             fall = random.random()
             x = side * (32 - 12 * fall**1.5)
             size = min(0.22 / (1 - random.random()) ** 0.62, 3.6 - 2 * fall)
-            tilt = (random.gauss(0, 0.45), random.gauss(0, 0.45))
+            # A large block comes to rest flatter than a small one.
+            lean = 0.45 / (1 + size / 2)
+            tilt = (random.gauss(0, lean), random.gauss(0, lean))
             turn = random.uniform(0, math.tau)
             mesh = random.choice(meshes)
             y = random.uniform(near, far)
-            fallen.append(place(mesh, x, y, size, turn, 0.3, tilt))
+            rock = place(mesh, x, y, size, turn, 0.3, tilt)
+            if size > 0.8:
+                seat(rock)
+            fallen.append(rock)
     return fallen
 
 
@@ -545,8 +566,9 @@ def tier(random, faces, side, stand, lift, sizes, fallen):
     """Run one storey of cliff down a side of the canyon.
 
     `fallen` is the share of its height that the lowest stretch has lost. `faces` pairs each scan with its extent. Neighbours overlap, so their open
-    ends stay hidden inside each other.
+    ends stay hidden inside each other. Returns where each scan ends.
     """
+    ends = []
     y = CANYON[0] + random.uniform(-30, 0)
     while y < CANYON[1]:
         mesh, size = random.choice(faces)
@@ -562,7 +584,26 @@ def tier(random, faces, side, stand, lift, sizes, fallen):
         worn = 0.5 + noise.noise(Vector((middle / 45, stand, side * 9)))
         sunk = fallen * min(max(worn, 0), 1) * size.z * scale
         cliff.location.z = lift + random.uniform(-1, 1) - sunk
+        ends.append(Vector((side * (stand + 1.5), y + length - 2, 0)))
         y += length * 0.86
+    return ends
+
+
+def rubble(random, meshes, ends):
+    """Heap fallen blocks over the bare end of each cliff scan.
+
+    A scan stops in a straight upright edge wherever its neighbour stands back.
+    """
+    for end in ends:
+        for _ in range(16):
+            out = random.random()
+            turn = random.uniform(0, math.tau)
+            x = end.x + 3.5 * out * math.cos(turn)
+            y = end.y + 6 * out * math.sin(turn)
+            tilt = (random.gauss(0, 0.3), random.gauss(0, 0.3))
+            size = random.uniform(1.2, 2.8) * (1 - 0.5 * out)
+            rock = place(random.choice(meshes), x, y, size, turn, 0.3, tilt)
+            rock.location.z += 3.4 * (1 - out)
 
 
 def mesas(short, long, tall):
@@ -580,9 +621,18 @@ def mesas(short, long, tall):
         mesa = place(mesh, x, y, scale, turn, BURIED)
         mesa.scale.z *= squash
 
+    # The tall scan ends in an upright cut. Its mirror image meets it there, and
+    # slopes back into the distance.
+    turned = place(tall, 28, 514, 3.0, -0.9, BURIED)
+    turned.scale = (-3.0, 3.0, 4.5)
+
 
 def walls(random):
-    """Two canyon walls that step back in tiers, and broken rock at their feet."""
+    """Two canyon walls that step back in tiers, and broken rock at their feet.
+
+    Returns where the scans of the lowest tier on each side end.
+    """
+    ends = []
     scans = load("coastal_cliff_04") + load("coastal_cliff_02")
     broken = load("namaqualand_cliff_02") + load("namaqualand_cliff_01")
     for material in {slot for mesh in scans for slot in mesh.materials}:
@@ -594,8 +644,8 @@ def walls(random):
 
     faces = [(mesh, extent(mesh)) for mesh in scans]
     for side, tiers in TIERS.items():
-        for stand, lift, sizes, fallen in tiers:
-            tier(random, faces, side, stand, lift, sizes, fallen)
+        rows = [tier(random, faces, side, *row) for row in tiers]
+        ends += rows[0]
         for y in range(-40, 420, 34):
             place(
                 random.choice(broken),
@@ -609,6 +659,7 @@ def walls(random):
             )
 
     mesas(broken[0], scans[0], scans[-1])
+    return ends
 
 
 def clear_path(rocks, path, room=8.0, low=0.8):
@@ -673,16 +724,64 @@ def drifts(rocks, material, eye):
     bpy.context.collection.objects.link(bpy.data.objects.new("Drifts", mesh))
 
 
-def scatter(random, meshes, count, area, sizes, keep_clear=None, sink=0.05):
-    """Drop scans at random, in clumps the way water and gravity leave them."""
+def clumped(random, area):
+    """Endless spots in an area, in clumps the way water and gravity leave them."""
     (west, east), (south, north) = area
-    placed = []
-    while len(placed) < count:
+    while True:
         x = random.uniform(west, east)
         y = random.uniform(south, north)
         clump = 0.5 + 0.5 * noise.noise(Vector((x / 4, y / 4, 17)))
-        if random.random() > clump**2 * 2:
-            continue
+        if random.random() <= clump**2 * 2:
+            yield x, y
+
+
+def strew(random, meshes, count, area, sizes, buried):
+    """Cover ground with stones pressed into it, by the ten thousand.
+
+    Each scan is copied onto the faces of a mesh, one small square per stone,
+    which costs far less than an object each. `buried` is the least and the most
+    of its height that a stone has underground.
+    """
+    spots = clumped(random, area)
+    for mesh in meshes:
+        tall = extent(mesh).z
+        corners = []
+        for _ in range(count // len(meshes)):
+            x, y = next(spots)
+            size = sizes[0] + (sizes[1] - sizes[0]) * random.random() ** 3
+            deep = random.uniform(*buried) * tall * size
+            middle = Vector((x, y, height(x, y) - deep))
+            lean = Euler(
+                (
+                    random.gauss(0, 0.2),
+                    random.gauss(0, 0.2),
+                    random.uniform(0, math.tau),
+                )
+            )
+            for across, along in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                corner = Vector((across, along, 0)) * size / 2
+                corner.rotate(lean)
+                corners.append(middle + corner)
+
+        squares = bpy.data.meshes.new("Strewn")
+        faces = [range(first, first + 4) for first in range(0, len(corners), 4)]
+        squares.from_pydata(corners, [], faces)
+        bed = bpy.data.objects.new("Strewn", squares)
+        bed.instance_type = "FACES"
+        bed.use_instance_faces_scale = True
+        bed.show_instancer_for_render = False
+        stone = bpy.data.objects.new("Strewn stone", mesh)
+        stone.parent = bed
+        for item in (bed, stone):
+            bpy.context.collection.objects.link(item)
+
+
+def scatter(random, meshes, count, area, sizes, keep_clear=None, sink=0.05):
+    """Drop scans at random, one object each."""
+    placed = []
+    spots = clumped(random, area)
+    while len(placed) < count:
+        x, y = next(spots)
         if (
             keep_clear
             and (Vector((x, y)) - Vector(keep_clear[:2])).length < keep_clear[2]
@@ -806,7 +905,7 @@ def desert(scene, eye, path, flagged):
     dice(patch("Near ground", material, *near_ground, 0.14))
     dice(patch("Middle ground", material, (0, eye[1] + 70), 150, 0.4, hole=near_ground))
     patch("Far ground", material, (0, 260), 900, 3, 0.35)
-    walls(Random(2))
+    ends = walls(Random(2))
 
     # Boulder 03 stays out: it was scanned from one side, and its open back shows
     # as a black cap or a curled shell.
@@ -819,6 +918,7 @@ def desert(scene, eye, path, flagged):
     for boulder in {slot for mesh in boulders for slot in mesh.materials}:
         wear(boulder, 0.07)
         bank_sand(boulder, 0.15, 0.5)
+    rubble(Random(31), boulders, ends)
     fallen = talus(Random(5), boulders, eye[1] + 5, eye[1] + 150)
     shrubs = load("shrub_04", 0.3)
     close = foreground(boulders, shrubs, eye)
@@ -856,6 +956,9 @@ def desert(scene, eye, path, flagged):
     scatter(litter, stones, 3000, beyond, (0.4, 1.8), None, 0.03)
     # Without grit between the stones, a long lens sees bare, soft sand.
     scatter(Random(23), stones, 12000, beyond, (0.15, 0.9), None, 0.02)
+    floor = ((-24, 18), (eye[1] + 10, eye[1] + 100))
+    strew(Random(29), stones, 45000, floor, (0.35, 1.5), (0.1, 0.5))
+    strew(Random(37), rocks, 1200, floor, (0.5, 2.6), (0.35, 0.65))
     # Gravel thickens up the slopes, toward the walls it fell from.
     for slope in ((-30, -8), (8, 30)):
         scatter(litter, stones, 6000, (slope, beyond[1]), (0.3, 2), None, 0.03)

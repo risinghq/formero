@@ -30,6 +30,7 @@ SKIMMING = 6
 
 THICKNESS = 2.5
 BRIGHTNESS = 4
+CORE = 3
 GREY = (0.34, 0.31, 0.28, 1)
 SOOT = (0.07, 0.062, 0.055, 1)
 
@@ -137,8 +138,11 @@ def fire_and_soot():
     density = smoke.grid(tree, "density_noise")
     hot = smoke.ramp(tree, flame, 0.05, 0.6)
 
-    # Smoke hides the fire it surrounds, so the hottest air holds little of it.
-    open_air = smoke.scale(tree, 1, smoke.scale(tree, hot, 0.65), "SUBTRACT")
+    # Starved pockets between the flames stay dark, or the fire is one even glow.
+    fed = smoke.clumps(tree, 1.6, 0.36, 0.6)
+    # Smoke hides the fire it surrounds, so air that burns well holds little of it.
+    clear = smoke.scale(tree, smoke.scale(tree, hot, fed), 0.75)
+    open_air = smoke.scale(tree, 1, clear, "SUBTRACT")
     solid = smoke.scale(tree, density, smoke.ramp(tree, density, 0.01, 0.12))
     solid = smoke.scale(tree, smoke.scale(tree, solid, open_air), THICKNESS)
 
@@ -156,11 +160,13 @@ def fire_and_soot():
     stops[0].color, stops[1].color = EMBER, HOT
     stops.new(0.5).color = FLAME
     tree.links.new(color.outputs[0], volume.inputs["Emission Color"])
-    # Starved pockets between the flames stay dark, or the fire is one even glow.
-    fed = smoke.scale(tree, smoke.clumps(tree, 1.6, 0.36, 0.6), 0.85)
-    fed = smoke.scale(tree, fed, 0.15, "ADD")
-    # Young fire is hottest. Uncapped, it burns out to one pale shape.
+    fed = smoke.scale(tree, smoke.scale(tree, fed, 0.94), 0.06, "ADD")
+    # Young fire is hottest. Uncapped all over, it burns out to one pale shape,
+    # so only scattered cores burn white. The baked flame never passes 0.95.
     steady = smoke.scale(tree, flame, 0.5, "MINIMUM")
+    core = smoke.scale(tree, smoke.ramp(tree, flame, 0.6, 0.9), CORE)
+    core = smoke.scale(tree, core, smoke.clumps(tree, 3.5, 0.48, 0.64))
+    steady = smoke.scale(tree, steady, core, "ADD")
     glow = smoke.scale(tree, smoke.scale(tree, hot, steady), fed)
     glow = smoke.scale(tree, glow, BRIGHTNESS)
     tree.links.new(glow, volume.inputs["Emission Strength"])

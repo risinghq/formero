@@ -13,6 +13,7 @@ from math import cos, radians, sin
 from pathlib import Path
 
 import bpy
+from shot.burst import SKIP
 from shot.flight import FPS
 from shot.passes import use_light
 
@@ -262,8 +263,11 @@ class Field:
 
 
 def age(first):
-    """Seconds since a frame, as a driver writes it."""
-    return f"max(frame - {first} + 0.5, 0.5) / {FPS}"
+    """Seconds since a shell landed, as a driver writes it.
+
+    The fire's first frames are skipped, so the dirt has the same head start.
+    """
+    return f"(max(frame - {first}, 0) + {SKIP + 0.5}) / {FPS}"
 
 
 def flown(hit):
