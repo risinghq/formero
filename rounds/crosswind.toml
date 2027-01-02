@@ -1,0 +1,32 @@
+# Two lenses on the same pass of the Kestrel: small videos first, then full HD stills.
+entry = "tools/hero.py"
+blender = "5.3.0 02f0899d78e3"
+bakes = ["wake", "burst"]
+
+[parts.pass-video]
+shot = "pass"
+first = 0
+last = 94
+step = 2
+percent = 20
+samples = 12
+
+[parts.bank-video]
+shot = "bank"
+first = 16
+last = 74
+step = 2
+percent = 20
+samples = 12
+
+[parts.pass-stills]
+shot = "pass"
+frames = [52, 66, 90]
+percent = 100
+samples = 32
+
+[parts.bank-stills]
+shot = "bank"
+frames = [24, 68]
+percent = 100
+samples = 32

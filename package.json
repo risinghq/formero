@@ -6,10 +6,10 @@
   "scripts": {
     "build": "tsc && bun tools/build.ts",
     "typecheck": "tsc",
-    "test": "bun test",
+    "test": "bun test && uv run --locked python -m unittest discover tests",
     "dev": "bun tools/dev.ts",
-    "lint": "oxlint src tools tests && oxfmt --check . && uv run --locked ruff check tools && uv run --locked ruff format --check tools",
-    "format": "oxfmt . && uv run --locked ruff format tools",
+    "lint": "oxlint src tools tests && oxfmt --check . && uv run --locked ruff check tools tests && uv run --locked ruff format --check tools tests",
+    "format": "oxfmt . && uv run --locked ruff format tools tests",
     "smoke": "bun run build && uv run --locked python tools/smoke.py",
     "cinema": "uv run --locked python tools/cinema.py",
     "rig": "bun build tools/rig-view.ts --outfile dist/rig/view.js && uv run --locked python tools/rig_web.py",
