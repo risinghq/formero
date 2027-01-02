@@ -138,13 +138,17 @@ def enamel(name, color, wear=1.0):
     faded = paint.ramp(paint.noise(1.1), 0.35, 0.7)
     base = blend(paint.tree, paint.math("MULTIPLY", faded, 0.4), base, DUST)
     fresh = tuple(channel * 0.75 for channel in color[:3]) + (1,)
-    touched = paint.math("MULTIPLY", paint.squares(2.3), 0.4)
+    rubbed = paint.ramp(paint.noise(8, 7), 0.4, 0.6, 0.05, 0.32)
+    touched = paint.math("MULTIPLY", paint.squares(2.3), rubbed)
     base = blend(paint.tree, touched, base, fresh)
 
     grimy = paint.ramp(paint.noise(3.5, 6), 0.35, 0.65, 0.1, 1.0)
     seams = paint.math("MULTIPLY", paint.recesses(0.045), grimy)
     streaks = paint.ramp(paint.noise(9, 4, (1, 0.07, 1)), 0.5, 0.7)
     leaks = paint.ramp(paint.noise(22, 2, (1, 0.03, 1)), 0.62, 0.7)
+    # Leaks start and stop, so no two run for the same length.
+    broken = paint.ramp(paint.noise(2.7), 0.45, 0.6)
+    leaks = paint.math("MULTIPLY", leaks, broken)
     belly = paint.math("MULTIPLY", paint.facing("Z", -0.2, -0.9), 0.4)
     soot = paint.math("MULTIPLY", streaks, 0.5 * wear)
     for layer in (

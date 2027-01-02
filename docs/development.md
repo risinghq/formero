@@ -61,11 +61,16 @@ A shell strike is built from parts, each tested alone before it joins the others
 - [burst.py](../tools/shot/burst.py) is the fire. Jets of fuel lumps leave the crater at
   uneven speeds, burn and turn to soot. The emitter gives the burst its shape, so
   change the lumps before the shading. All strikes play one bake, turned and
-  scaled.
+  scaled. Blender caps the lift of heat (`beta`) at 5, so the bake raises gravity
+  to make the fire climb. The first frames shine far brighter, as the flash.
 - [grit.py](../tools/shot/grit.py) is the sand and clods, as separate grains. Smoke
-  alone has no grain, and grains wider than a hand look like balls.
+  alone has no grain, and grains wider than a hand look like balls. They leave in
+  lumps and each slows at its own rate, or they would draw matching streaks.
 - [spray.py](../tools/shot/spray.py) is the hanging dirt and the dust on the
   ground.
+- [slipstream.py](../tools/shot/slipstream.py) is the hole and the curls that the
+  aircraft leaves in a fire it passes closely. It bends the finished bake, so the
+  flight can change without a new one.
 - [blast.py](../tools/shot/blast.py) joins them, throws the large rocks and adds
   the light. One lamp lights only the smoke, since the flames barely do.
 

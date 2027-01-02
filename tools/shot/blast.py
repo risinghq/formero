@@ -8,13 +8,15 @@ from math import cos, exp, pi, sin
 
 import bpy
 from mathutils import Vector
-from shot import burst, grit, spray
+from shot import burst, grit, slipstream, spray
 from shot.flight import EYE, FPS
 from shot.passes import use_light
 from shot.world import height
 
 # How long a thrown rock is followed, in frames.
 LENGTH = 78
+# The fire's share of its size in its first frames. The bake starts nearly grown.
+SWELL = (0.6, 0.84, 0.95, 1)
 GRAVITY = Vector((0, 0, -9.8))
 DUST = (0.66, 0.56, 0.46, 1)
 WET_EARTH = (0.33, 0.265, 0.205, 1)
@@ -128,12 +130,22 @@ def fling(random, scene, strike, rocks, count):
                 break
 
 
+def swell(fire, first):
+    """Let the fire burst out to the size it has."""
+    grown = fire.scale.copy()
+    for frame, share in enumerate(SWELL):
+        fire.scale = grown * share
+        fire.keyframe_insert("scale", frame=first + frame)
+
+
 def strike(random, scene, hit, rocks):
     """Play one strike: fire, dirt, light and thrown rock."""
     fire = burst.show(hit.frame)
     fire.location = hit.place
     fire.rotation_euler.z = hit.turn
     fire.scale = [0.8 * hit.size * (0.5 + 0.5 * hit.fuel)] * 3
+    slipstream.cut(scene, fire, hit, burst.LENGTH - burst.SKIP)
+    swell(fire, hit.frame)
     spray.throw(scene, hit, WET_EARTH, DUST)
     grit.throw(scene, hit)
     flash(scene, hit)

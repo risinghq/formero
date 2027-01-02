@@ -413,7 +413,10 @@ def kicked(hit):
     old = age(hit.frame)
     size = hit.size
     front = field.clock(f"{15 * size} * (1 - exp(-4 * {old})) + 0.5")
-    skirt_thin = field.clock(f"0.9 * exp(-{old} / 0.5)")
+    # The ring keeps the dust it lifted near the crater, so it thins as it widens.
+    # At full thickness it would reach a low lens as a wall.
+    widened = f"(1 + 5 * (1 - exp(-4 * {old})))"
+    skirt_thin = field.clock(f"1.6 * exp(-{old} / 0.4) / {widened}")
 
     flat = field.vector("MULTIPLY", field.place, (1, 1, 0))
     out = field.vector("LENGTH", flat)
@@ -422,13 +425,22 @@ def kicked(hit):
     edge = field.math("DIVIDE", out, field.math("MULTIPLY", front, ragged))
     ring = field.product(field.ramp(edge, 1, 0.9), field.ramp(edge, 0.35, 0.9))
     low = field.product(ragged, 0.9)
-    skirt = field.product(ring, field.ramp(up, low, 0), skirt_thin)
+    # Loose sand jumps and bare crust does not, so the ring has gaps.
+    loose = field.ramp(field.noise(flat, 0.16, 5, seed + 4), 0.42, 0.62)
+    skirt = field.product(ring, loose, field.ramp(up, low, 0), skirt_thin)
 
     puffs = landings(field, hit, flat, out, up)
     torn = field.ramp(field.noise(field.place, 1.1, 5, seed + 2), 0.34, 0.62)
     field.grids["density"] = field.product(field.math("ADD", skirt, puffs), torn)
     field.sample(field.clock(f"{17 * size}"), field.clock("3.2"), (300, 36))
     return field
+
+
+def hide_maker(maker, cloud, first, length):
+    """Hide the object that `bake` evaluates, and name the cloud that shows it."""
+    maker.hide_render = maker.hide_viewport = True
+    maker[CLOUD] = cloud
+    maker["first"], maker["last"] = first, first + length - 1
 
 
 def fill(scene, hit, field, material, length):
@@ -442,9 +454,7 @@ def fill(scene, hit, field, material, length):
 
     maker = bpy.data.objects.new(f"{name} maker", bpy.data.meshes.new(name))
     maker.modifiers.new(name, "NODES").node_group = field.tree
-    maker.hide_render = maker.hide_viewport = True
-    maker[CLOUD] = cloud
-    maker["first"], maker["last"] = hit.frame, hit.frame + length - 1
+    hide_maker(maker, cloud, hit.frame, length)
 
     for item in (cloud, maker):
         item.location = hit.place

@@ -31,6 +31,8 @@ SKIMMING = 6
 THICKNESS = 2.5
 BRIGHTNESS = 4
 CORE = 3
+# How much brighter the fire burns in its first frames.
+FLASH = (14, 6, 2.2, 1)
 GREY = (0.34, 0.31, 0.28, 1)
 SOOT = (0.07, 0.062, 0.055, 1)
 
@@ -116,10 +118,13 @@ def simulate(random, voxel):
 
     box, air = smoke.domain(SIZE, voxel, LENGTH, CACHE)
     air.alpha = -0.02
-    air.beta = 3.5
-    air.vorticity = 0.25
-    air.burning_rate = 0.16
-    air.flame_smoke = 1.6
+    # Blender caps the lift of hot air at 5, which leaves the fire sitting where it
+    # burst. Gravity scales the same lift, and here it pulls on nothing else.
+    air.beta = 5
+    bpy.context.scene.gravity = (0, 0, -180)
+    air.vorticity = 0.4
+    air.burning_rate = 0.12
+    air.flame_smoke = 2.4
     air.flame_vorticity = 0.7
     air.flame_ignition, air.flame_max_temp = 1.5, 3.2
 
@@ -129,7 +134,16 @@ def simulate(random, voxel):
     smoke.bake(box)
 
 
-def fire_and_soot():
+def ignition(tree, first):
+    """The flash as the fuel goes off: film clips to white, then sees the flames."""
+    node = tree.nodes.new("ShaderNodeValue")
+    for frame, power in enumerate(FLASH):
+        node.outputs[0].default_value = power
+        node.outputs[0].keyframe_insert("default_value", frame=first + frame)
+    return node.outputs[0]
+
+
+def fire_and_soot(first):
     """Shade the burst: flame in the hot pockets, soot from grey to black round it."""
     material = bpy.data.materials.new("Burst")
     tree = material.node_tree
@@ -169,6 +183,7 @@ def fire_and_soot():
     steady = smoke.scale(tree, steady, core, "ADD")
     glow = smoke.scale(tree, smoke.scale(tree, hot, steady), fed)
     glow = smoke.scale(tree, glow, BRIGHTNESS)
+    glow = smoke.scale(tree, glow, ignition(tree, first))
     tree.links.new(glow, volume.inputs["Emission Strength"])
 
     output = tree.nodes.new("ShaderNodeOutputMaterial")
@@ -177,4 +192,4 @@ def fire_and_soot():
 
 
 def show(first):
-    return smoke.cloud("Burst", CACHE, fire_and_soot(), SIZE, first, LENGTH, SKIP)
+    return smoke.cloud("Burst", CACHE, fire_and_soot(first), SIZE, first, LENGTH, SKIP)

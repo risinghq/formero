@@ -113,6 +113,11 @@ def divide(random, surface, area, largest, smallest):
     ]
 
 
+def swapped(chance):
+    """The shade of a plate. Most match, and a few came from another aircraft."""
+    return 0.25 + 4 * chance if chance < 0.08 else 0.76 + 0.24 * chance
+
+
 class Shell:
     """Collect plates and parts for one moving piece, then make one mesh."""
 
@@ -133,7 +138,7 @@ class Shell:
         if finish not in self.names:
             self.names.append(finish)
 
-        tone = self.random.random() if tone is None else tone
+        tone = swapped(self.random.random()) if tone is None else tone
         self.points.append(points)
         self.faces += [tuple(self.count + index for index in face) for face in faces]
         self.finishes += [self.names.index(finish)] * len(faces)
